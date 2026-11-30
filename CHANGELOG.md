@@ -2,6 +2,14 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.8.1 (2026-11-30)
+
+- **Numeric sensors are graphed.** `state_class` is now `measurement` on every numeric sensor. Before,
+  `HorizonStatusSensor` set it only when a device class was set, so `ventilation_rate` (a float 0 to 1 with no
+  device class) and the percentage sensors with no device class (`compliance_pct`, `safety_output_pct`,
+  `valve_opening_pct`, `heater_pid_output`, `heater_output_pct`, `tpi_output_pct`) had no `state_class`, recorded
+  no long-term statistics and were not graphed. The state is a real number. String and JSON sensors are unchanged.
+
 ## 0.8.0 (2026-11-23)
 
 - **AC failure.** New binary sensor, repair issue and notification for an AC that is on and does not run its

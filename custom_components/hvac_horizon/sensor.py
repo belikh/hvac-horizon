@@ -76,6 +76,7 @@ MEASURES: dict[str, tuple[SensorDeviceClass | None, str | None]] = {
     "rooms_max_age_s": (SensorDeviceClass.DURATION, UnitOfTime.SECONDS),
     "fit_window_days": (SensorDeviceClass.DURATION, UnitOfTime.DAYS),
     "solar_gain_kw": (SensorDeviceClass.POWER, UnitOfPower.KILO_WATT),
+    "ventilation_rate": (None, None),  # fan rate 0 to 1 from CO2; dimensionless, no device class
     "compliance_pct": (None, PERCENTAGE), "safety_output_pct": (None, PERCENTAGE), "valve_opening_pct": (None, PERCENTAGE),
     "heater_pid_output": (None, PERCENTAGE), "heater_output_pct": (None, PERCENTAGE), "tpi_output_pct": (None, PERCENTAGE),
 }
@@ -178,7 +179,10 @@ class HorizonStatusSensor(CoordinatorEntity[HorizonCoordinator], SensorEntity):
         self._key = key
         self._attr_translation_key = key
         self._attr_device_class, self._attr_native_unit_of_measurement = MEASURES.get(key, (None, None))
-        if self._attr_device_class is not None:
+        # Every key in MEASURES holds a number. A numeric sensor needs state_class for Home Assistant to record
+        # long-term statistics and draw a graph; a device class is not required (percentages carry a unit only).
+        # String and JSON keys stay unset.
+        if key in MEASURES or self._attr_device_class is not None:
             self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_device_info = room_device_info(coordinator.hass, entry)
