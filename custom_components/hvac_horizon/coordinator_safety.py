@@ -175,28 +175,34 @@ class SafetyMixin:
         climate_id = self._ac_id
         if self._last_written_mode in ("cool", "heat", "dry") or self._coil_dry_sent:
             climate = self.hass.states.get(climate_id)
+            sent = True
             if climate is not None and climate.state in ("cool", "heat", "dry"):
-                await self._send(
+                sent = await self._send(
                     "climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "off"}, blocking=True
                 )
-            self._last_written_mode = "off"
-            self._coil_dry_sent = False
+            if sent:
+                self._last_written_mode = "off"
+                self._coil_dry_sent = False
         climate_2_id = self.settings.get(CONF_CLIMATE_2)
         if climate_2_id and self._second_ac_commanded_on:
             second = self.hass.states.get(climate_2_id)
+            sent = True
             if second is not None and second.state in ("cool", "heat", "dry"):
-                await self._send(
+                sent = await self._send(
                     "climate", "set_hvac_mode", {"entity_id": climate_2_id, "hvac_mode": "off"}, blocking=True
                 )
-            self._second_ac_commanded_on = False
+            if sent:
+                self._second_ac_commanded_on = False
         for entity_id in sorted(self._switches_on):
             await self._drive_switch(entity_id, False, track=True)
         valve = self._valve_driven
         if valve is not None and self._valve_commanded_pct > 0.0:
             state = self.hass.states.get(valve)
+            sent = True
             if state is not None and state.state not in ("unavailable", "unknown") and _float(state) != 0.0:
-                await self._send("number", "set_value", {"entity_id": valve, "value": 0.0}, blocking=True)
-            self._valve_commanded_pct = 0.0
+                sent = await self._send("number", "set_value", {"entity_id": valve, "value": 0.0}, blocking=True)
+            if sent:
+                self._valve_commanded_pct = 0.0
 
     async def _drive_switch(self, entity_id: str | None, on: bool, *, track: bool = False) -> None:
         """Turn an optional switch on or off, only when it differs from its state.
@@ -211,12 +217,18 @@ class SafetyMixin:
         if (state.state == "on") == on:
             return
         service = "turn_on" if on else "turn_off"
+        was_tracked = entity_id in self._switches_on
         if track:
             if on:
                 self._switches_on.add(entity_id)
             else:
                 self._switches_on.discard(entity_id)
-        await self._send("switch", service, {"entity_id": entity_id}, blocking=True)
+        sent = await self._send("switch", service, {"entity_id": entity_id}, blocking=True)
+        if track and not sent:
+            if was_tracked:
+                self._switches_on.add(entity_id)
+            else:
+                self._switches_on.discard(entity_id)
 
     async def _locked_safety_stop(self, now: float, result: dict[str, Any], climate_id: str, climate: State | None) -> None:
         """Turn the AC off while locked when a stall, an open window or an away house calls for it."""
@@ -240,8 +252,8 @@ class SafetyMixin:
         await self._fleet_all_off(now)
         if climate is None or climate.state in ("off", "unavailable", "unknown"):
             return
-        await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "off"}, blocking=True)
-        self._last_sent_min = now / 60.0
-        self._last_written_mode = "off"
-        self._coil_dry_sent = False
-        result["action"] = f"locked: off, {reason}"
+        if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "off"}, blocking=True):
+            self._last_sent_min = now / 60.0
+            self._last_written_mode = "off"
+            self._coil_dry_sent = False
+            result["action"] = f"locked: off, {reason}"

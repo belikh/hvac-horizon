@@ -204,6 +204,7 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         self._manual_preset: str | None = None  # a preset the user chose on the climate entity
         self._manual_scheduled: str | None = None  # the scheduled preset when the manual one started; a change of schedule ends it
         self._heater_pid: Pid | None = None
+        self._last_pid_t: float | None = None  # when the heater PID last updated, for real dt_h
         self._heater_gains: dict[str, float] | None = None  # kp, ki, kd from the last relay test; stored, used for each gain field left at its default
         self._was_cooling: bool = False
         self._dry_started_min: float | None = None
@@ -306,6 +307,9 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         self._regulation_mode: str | None = None  # the mode that drop belongs to
         self._regulation_offset_k: float | None = None  # the offset used this cycle, published as ac_sensor_offset_k
         self._regulation_sent_c: float | None = None  # the setpoint sent this cycle, published as ac_setpoint_sent_c
+        self._regulation_smoothed_offset_k: float | None = None  # EMA-smoothed AC sensor offset, K
+        self._regulation_offset_t: float | None = None  # when the smoothed offset was last updated
+        self._regulation_last_sent_c: float | None = None  # last regulated setpoint sent in the active mode, for deadband
         self._regulation_stepped_s: float | None = None  # when the power fallback last moved the setpoint
         self._pending_waits: list[tuple[float, str | None]] = []  # starts the restart delay holds this cycle, for `pending`
         self._recheck_cancel: Callable[[], None] | None = None  # cancels the re-check set for the end of a restart delay
@@ -535,6 +539,7 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
             self._pwm_output_pct = 0.0
             if self._heater_pid is not None:
                 self._heater_pid.reset()
+            self._last_pid_t = None
         elif heater_configured and pid_rooms and pid_outdoor is not None and not inhibit_active:
             pid_room = statistics.median(pid_rooms)
             if self.settings.get(CONF_HEATER_ALGORITHM) == HEATER_ALGORITHM_TPI:
@@ -560,6 +565,7 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
                     )
                 if self._heater_pid is not None:
                     self._heater_pid.reset()
+                self._last_pid_t = None
                 self.set_heater_output(boost_output(self._preset_now or "", tpi_pct))
                 result["tpi_output_pct"] = round(tpi_pct, 2)
             else:
@@ -573,12 +579,19 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
                         out_min=0.0,
                         out_max=100.0,
                     )
+                    self._last_pid_t = None
                 climate_now = self.hass.states.get(self._ac_id)
                 # The heater output is forced to 0 in the heat band and while the AC cools. Hold the integral then,
                 # so the positive error of that time does not wind it up.
                 forced_off = pid_room >= self._heat_on_below_c or (climate_now is not None and climate_now.state == "cool")
+                # Use the actual elapsed time between ticks so rapid refreshes from climate writes do not over-integrate.
+                if self._last_pid_t is None:
+                    dt_h = SAMPLE_INTERVAL_S / 3600.0
+                else:
+                    dt_h = min(max(now - self._last_pid_t, 1e-3), 2.0 * SAMPLE_INTERVAL_S) / 3600.0
+                self._last_pid_t = now
                 pid_out = self._heater_pid.update(
-                    self._heat_target_c, pid_room, SAMPLE_INTERVAL_S / 3600.0, outdoor=pid_outdoor, freeze_integral=forced_off
+                    self._heat_target_c, pid_room, dt_h, outdoor=pid_outdoor, freeze_integral=forced_off
                 )
                 self.set_heater_output(boost_output(self._preset_now or "", pid_out))
                 result["heater_pid_output"] = round(pid_out, 2)

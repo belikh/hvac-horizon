@@ -98,13 +98,14 @@ class HeaterMixin:
     def _report_heating_failure(self, failed: bool) -> None:
         """Repair issue while the heater is on without warming the room. Cleared when it recovers."""
         issue_id = f"{self.entry.entry_id}_heating_failure"
-        if failed and not self._heating_fail_reported:
+        issue_present = ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id) is not None
+        if failed and (not self._heating_fail_reported or not issue_present):
             ir.async_create_issue(
                 self.hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
                 translation_key="heating_failure",
             )
             self._heating_fail_reported = True
-        elif not failed and self._heating_fail_reported:
+        elif not failed and (self._heating_fail_reported or issue_present):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             self._heating_fail_reported = False
 
@@ -285,15 +286,19 @@ class HeaterMixin:
         """Stop the PWM timers and turn off the switch this instance last drove.
 
         Uses the recorded switch and state, not the current options, so a reconfigure or a disabled
-        control does not leave the heater on. Does nothing when the last command was off.
+        control does not leave the heater on. Applies the configured polarity and does nothing when
+        the last physical command already represents off.
         """
         self._cancel_pwm_timers()
         self._pwm_on_now = False
         self._pwm_window_start_s = None
         switch = self._heater_switch_driven
-        if switch is None or not self._heater_commanded_on:
+        if switch is None or self._heater_commanded_on is None:
             return
-        await self._command_heater(switch, False)
+        off_command = apply_polarity(False, bool(self.settings.get(CONF_HEATER_INVERTED, False)))
+        if self._heater_commanded_on == off_command:
+            return
+        await self._command_heater(switch, off_command)
 
     def _output_limit(self, entity_key: str, config_key: str, default: float) -> float:
         """A heater output limit: the number entity's value when it has one, else the config value."""
