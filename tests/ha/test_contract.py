@@ -155,3 +155,27 @@ async def test_the_setpoint_sent_to_the_ac_stays_inside_the_range_the_ac_accepts
     setpoints = [value for service, value in room.ac.calls if service == "set_temperature"]
     assert setpoints and all(16.0 <= value <= 30.0 for value in setpoints)
     assert room.entry.runtime_data._command_failures == []
+
+
+async def test_cool_only_ac_with_unknown_modes_at_setup_drops_heat_dynamically(room):
+    """If an AC reports hvac_modes=None at setup, heat/heat_cool are dropped once it reports cool-only."""
+    room.freezer.move_to("2026-11-20T10:00:00+00:00")
+    room.hass.states.async_set(AC, "off", {"temperature": 24.0, "hvac_modes": None})
+    room.weather(23.0, 20.0)
+    data = {"room_sensors": [ROOM], "outdoor": OUTDOOR, "control": True, "min_off_min": 0, "climate": AC, "power": POWER, "ac_heat": True}
+    room.entry = MockConfigEntry(domain=DOMAIN, title="Contract room", data=data, unique_id=AC)
+    room.entry.add_to_hass(room.hass)
+    assert await room.hass.config_entries.async_setup(room.entry.entry_id)
+    await room.hass.async_block_till_done()
+    registry = er.async_get(room.hass)
+    room.thermostat = next(e.entity_id for e in er.async_entries_for_config_entry(registry, room.entry.entry_id) if e.domain == "climate")
+
+    assert "heat" in room.state.attributes["hvac_modes"]
+    assert "heat_cool" in room.state.attributes["hvac_modes"]
+    assert room.state.attributes["supported_features"] & 2  # TARGET_TEMPERATURE_RANGE
+
+    room.hass.states.async_set(AC, "off", {"temperature": 24.0, "hvac_modes": ["off", "cool"]})
+    await room.hass.async_block_till_done()
+
+    assert room.state.attributes["hvac_modes"] == ["off", "cool", "auto"]
+    assert not (room.state.attributes["supported_features"] & 2)

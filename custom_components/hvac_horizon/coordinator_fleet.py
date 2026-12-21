@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import statistics
 from typing import Any
 from dataclasses import fields, replace
@@ -15,6 +16,17 @@ from custom_components.hvac_horizon.engine.decide import Mode
 from custom_components.hvac_horizon.room_model.collector import RUNNING_MIN_KW
 from custom_components.hvac_horizon.engine.features import restart_wait_min
 from custom_components.hvac_horizon.coordinator_common import _LOGGER, _float
+
+
+def _as_float(value: Any) -> float | None:
+    """Return a finite float for a numeric value or numeric string, else None."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if math.isfinite(parsed) else None
 
 
 class FleetMixin:
@@ -128,7 +140,8 @@ class FleetMixin:
         if running:
             return 0.0
         raw = self.settings.get(CONF_MIN_OFF_MIN)
-        minutes = 3.0 if raw is None or raw == "" else float(raw)
+        parsed = _as_float(raw)
+        minutes = 3.0 if parsed is None else parsed
         since_min = self._since_min(self.hass.states.get(device.entity_id), self._fleet_changed_at.get(device.device_id), now)
         return restart_wait_min(since_min, minutes)
 
@@ -179,8 +192,9 @@ class FleetMixin:
                 "climate", "set_hvac_mode", {"entity_id": device.entity_id, "hvac_mode": mode if on else "off"}, blocking=True
             )
         if on and setpoint_c is not None:
-            current = self.hass.states.get(device.entity_id).attributes.get("temperature")
-            if current is None or float(current) != float(setpoint_c):
+            target = self.hass.states.get(device.entity_id)
+            current = _as_float(target.attributes.get("temperature")) if target is not None else None
+            if current is None or current != float(setpoint_c):
                 await self._send(
                     "climate", "set_temperature", {"entity_id": device.entity_id, "temperature": setpoint_c}, blocking=True
                 )

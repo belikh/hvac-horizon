@@ -74,8 +74,6 @@ class HorizonClimate(CoordinatorEntity[HorizonCoordinator], ClimateEntity):
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_room"
         self._attr_device_info = room_device_info(coordinator.hass, entry)
-        # Heat is offered when the entry can heat: a heater switch, the AC or a heating fleet device.
-        self._has_heat = coordinator.has_heat
         # Cool only cools, heat only heats, the automatic mode does both. A room with nothing to heat with has no heat mode.
 
     def _ac_attribute(self, name: str) -> Any:
@@ -87,7 +85,7 @@ class HorizonClimate(CoordinatorEntity[HorizonCoordinator], ClimateEntity):
     def supported_features(self) -> ClimateEntityFeature:
         """A room that can heat and cool has a low and a high target in heat_cool. Fan and swing modes are the first AC's, when it has them."""
         features = self._BASE_FEATURES
-        if self._has_heat and self.coordinator.has_cool:
+        if self.coordinator.has_heat and self.coordinator.has_cool:
             features |= ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
         if self._ac_attribute("fan_modes"):
             features |= ClimateEntityFeature.FAN_MODE
@@ -154,7 +152,7 @@ class HorizonClimate(CoordinatorEntity[HorizonCoordinator], ClimateEntity):
         Home Assistant names it heat_cool when the entity heats or cools to a low and a high target, and auto when the
         device follows its own logic with one target. A room that can heat and cool has the first, any other room the second.
         """
-        return HVACMode.HEAT_COOL if self._has_heat and self.coordinator.has_cool else HVACMode.AUTO
+        return HVACMode.HEAT_COOL if self.coordinator.has_heat and self.coordinator.has_cool else HVACMode.AUTO
 
     @property
     def hvac_modes(self) -> list[HVACMode]:
@@ -162,7 +160,7 @@ class HorizonClimate(CoordinatorEntity[HorizonCoordinator], ClimateEntity):
         modes = [HVACMode.OFF]
         if self.coordinator.has_cool:
             modes.append(HVACMode.COOL)
-        if self._has_heat:
+        if self.coordinator.has_heat:
             modes.append(HVACMode.HEAT)
         if self.coordinator.has_cool:
             modes.append(self._both_mode)
