@@ -230,7 +230,8 @@ class AcMixin:
         window_delay_min = float(self.settings.get(CONF_WINDOW_DELAY_MIN, DEFAULT_WINDOW_DELAY_MIN))
         self._notify_transition(
             "window", "_window_paused", window_open_pause(window_open_min, window_delay_min),
-            "HVAC Horizon paused control: a window is open.", "HVAC Horizon resumed control: the window is closed.",
+            f"Control for {self.entry.title} is paused because a window has been open.",
+            f"Control for {self.entry.title} resumed after the window closed.",
         )
         precool = self._precool_start(now, rooms)
         result["precool_status"] = self._precool_status

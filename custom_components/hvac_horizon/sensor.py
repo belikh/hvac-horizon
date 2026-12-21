@@ -87,6 +87,25 @@ MEASURES: dict[str, tuple[SensorDeviceClass | None, str | None]] = {
     "price_used_per_kwh": (None, None), "forecast_target": (None, None),
 }
 
+# Closed-set status sensors exposed as SensorDeviceClass.ENUM so Home Assistant renders translated labels
+# while keeping raw state values unchanged for automations.
+ENUM_OPTIONS: dict[str, list[str]] = {
+    "forecast_mode": ["cool", "heat", "dry"],
+    "window_advice": ["open", "close", "hold"],
+    "day_type": ["hot", "warm", "mild", "cool", "cold"],
+    "night_plan": ["pre-cool", "hold", "none"],
+    "preset": ["comfort", "eco", "boost", "away"],
+    "occupancy": ["home", "away"],
+    "outdoor_source": ["sensor", "forecast"],
+    "heat_source": ["ac", "boiler"],
+    "band_action": ["cool", "heat", "none"],
+    "cover_action": ["open", "close", "hold"],
+    "economizer": ["off", "open_windows", "fan_assist"],
+    "free_cooling": ["idle", "running", "gave_up"],
+    "heater_feedback": ["not_configured", "unavailable", "match", "mismatch"],
+    "motion_preset": ["home", "away"],
+}
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: HorizonCoordinator = entry.runtime_data
@@ -184,11 +203,15 @@ class HorizonStatusSensor(CoordinatorEntity[HorizonCoordinator], SensorEntity):
         super().__init__(coordinator)
         self._key = key
         self._attr_translation_key = key
-        self._attr_device_class, self._attr_native_unit_of_measurement = MEASURES.get(key, (None, None))
+        if key in ENUM_OPTIONS:
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = ENUM_OPTIONS[key]
+        else:
+            self._attr_device_class, self._attr_native_unit_of_measurement = MEASURES.get(key, (None, None))
         # Every key in MEASURES holds a number. A numeric sensor needs state_class for Home Assistant to record
         # long-term statistics and draw a graph; a device class is not required (percentages carry a unit only).
-        # String and JSON keys stay unset.
-        if key in MEASURES or self._attr_device_class is not None:
+        # Enum, string and JSON keys stay unset.
+        if key in MEASURES:
             self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_device_info = room_device_info(coordinator.hass, entry)

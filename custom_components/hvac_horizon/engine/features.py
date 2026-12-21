@@ -359,7 +359,10 @@ def learning_suggestion(current_k: float, learned_k: float, tolerance: float = 0
     if abs(change) <= tolerance:
         return None
     direction = "more" if change > 0 else "less"
-    return f"Heat gain is {abs(change) * 100:.0f} % {direction} than the current model. Review the room model."
+    return (
+        f"Room heat gain is {abs(change) * 100:.0f} % {direction} than your baseline. "
+        "Run 'Respond to model update suggestion' to accept or dismiss."
+    )
 
 
 def vacation_target(vacation_on: bool, vacation_c: float, normal_target_c: float) -> float:

@@ -479,174 +479,205 @@
         "cool": "Air conditioner or cooler",
         "heat": "Heater"
       }
+    },
+    "house_mode": {
+      "options": {
+        "home": "Home",
+        "away": "Away"
+      }
+    },
+    "service_preset": {
+      "options": {
+        "comfort": "Comfort",
+        "eco": "Eco",
+        "boost": "Boost",
+        "away": "Away"
+      }
     }
   },
   "services": {
     "start_autotune": {
-      "name": "Start auto-tune",
-      "description": "Start a relay test at a setpoint. It switches the heater plug on and off, obeys the heat-on threshold and the AC cooling cutoff, and ends after 120 minutes. The setpoint must be at least 2 K above the room.",
+      "name": "Start heater auto-tune",
+      "description": "Run an automatic heater tuning test (up to 120 minutes) to learn PID gains. Switches the heater on and off around the target temperature while respecting safety limits. Target must be at least 2 °C above the current room temperature; do not run while testing the AC.",
       "fields": {
         "entry_id": {
-          "name": "Entry",
-          "description": "The HVAC Horizon entry to tune."
+          "name": "Room",
+          "description": "The HVAC Horizon room whose heater to tune."
         },
         "setpoint": {
-          "name": "Setpoint",
-          "description": "Relay setpoint, 15 to 26 °C."
+          "name": "Target temperature",
+          "description": "Tuning target temperature (15 to 26 °C), at least 2 °C above the current room temperature."
         }
       }
     },
     "cancel_autotune": {
-      "name": "Cancel auto-tune",
-      "description": "End a running relay test and turn the heater off.",
+      "name": "Cancel heater auto-tune",
+      "description": "Stop a running heater tuning test and switch the heater off immediately.",
       "fields": {
         "entry_id": {
-          "name": "Entry",
-          "description": "The HVAC Horizon entry whose test to cancel."
+          "name": "Room",
+          "description": "The HVAC Horizon room whose tuning test to cancel."
         }
       }
     },
     "set_lock": {
-      "name": "Set lock",
-      "description": "Lock control so no commands are sent, or unlock it. Unlocking needs the configured PIN.",
+      "name": "Set control lock",
+      "description": "Lock room control so no automatic commands are sent, or unlock it using the configured PIN.",
       "fields": {
         "entry_id": {
-          "name": "Entry"
+          "name": "Room",
+          "description": "The HVAC Horizon room to lock or unlock."
         },
         "locked": {
-          "name": "Locked"
+          "name": "Locked",
+          "description": "Turn on to lock automatic control, or turn off to unlock it."
         },
         "pin": {
-          "name": "PIN"
+          "name": "PIN",
+          "description": "The PIN configured in room settings. Required when unlocking control."
         }
       }
     },
     "set_house_mode": {
       "name": "Set house mode",
-      "description": "Set home or away for every HVAC Horizon room. Away makes each room use its away setpoint.",
+      "description": "Switch every HVAC Horizon room between home and away mode. Away mode applies each room's away temperature.",
       "fields": {
         "mode": {
-          "name": "Mode"
+          "name": "Mode",
+          "description": "Choose Home for normal operation or Away to use away temperatures across every room."
         }
       }
     },
     "export_csv": {
-      "name": "Export CSV",
-      "description": "Return the stored readings as CSV text, in the layout the backfill tool reads.",
+      "name": "Export readings as CSV",
+      "description": "Return stored thermal readings as CSV text compatible with the backfill tool.",
       "fields": {
         "entry_id": {
-          "name": "Entry"
+          "name": "Room",
+          "description": "The HVAC Horizon room whose readings to export."
         }
       }
     },
     "reset_learning": {
-      "name": "Reset learning",
-      "description": "Forget the stored samples and the fitted model for an HVAC Horizon entry.",
+      "name": "Reset learned model",
+      "description": "Clear all stored samples and the learned thermal model for a room so learning starts fresh.",
       "fields": {
         "entry_id": {
-          "name": "Entry",
-          "description": "The HVAC Horizon entry to reset."
+          "name": "Room",
+          "description": "The HVAC Horizon room whose learned model and samples to clear."
         }
       }
     },
     "export_samples": {
-      "name": "Export samples",
-      "description": "Return the stored readings for an HVAC Horizon entry.",
+      "name": "Export stored readings",
+      "description": "Return the stored thermal readings for a room as structured data.",
       "fields": {
         "entry_id": {
-          "name": "Entry"
+          "name": "Room",
+          "description": "The HVAC Horizon room whose stored readings to return."
         }
       }
     },
     "what_if": {
-      "name": "What-if forecast",
-      "description": "Forecast minutes, energy and cost to a target for given conditions, using the current model and price slots.",
+      "name": "Run what-if forecast",
+      "description": "Estimate time, energy and cost to reach a target temperature under custom conditions using the room's current thermal model and electricity prices.",
       "fields": {
         "entry_id": {
-          "name": "Entry"
+          "name": "Room",
+          "description": "The HVAC Horizon room whose thermal model and price forecast to use."
         },
         "room_c": {
-          "name": "Room temperature"
+          "name": "Room temperature",
+          "description": "Starting indoor temperature for the simulation."
         },
         "target_c": {
-          "name": "Target"
+          "name": "Target temperature",
+          "description": "Desired indoor temperature to reach."
         },
         "outdoor_c": {
-          "name": "Outdoor temperature"
+          "name": "Outdoor temperature",
+          "description": "Assumed outdoor temperature during the run."
         },
         "power_kw": {
-          "name": "AC power"
+          "name": "AC power",
+          "description": "Assumed air conditioner running power in kilowatts."
         }
       }
     },
     "start_timed_preset": {
       "name": "Start timed preset",
-      "description": "Use a preset's setpoint for a set number of minutes, then return to the normal preset.",
+      "description": "Apply a preset temporarily for a chosen number of minutes, then automatically return to the scheduled preset.",
       "fields": {
         "entry_id": {
-          "name": "Entry"
+          "name": "Room",
+          "description": "The HVAC Horizon room to apply the timed preset to."
         },
         "preset": {
-          "name": "Preset"
+          "name": "Preset",
+          "description": "The preset to hold temporarily."
         },
         "minutes": {
-          "name": "Minutes"
+          "name": "Duration",
+          "description": "How many minutes to hold the preset (1 to 720)."
         }
       }
     },
     "respond_suggestion": {
-      "name": "Respond to learning suggestion",
-      "description": "Accept the learned heat gain as the new baseline, or dismiss the current suggestion until the gain changes again.",
+      "name": "Respond to model update suggestion",
+      "description": "Accept the newly learned room heat gain as the baseline, or dismiss the suggestion until heat gain changes again.",
       "fields": {
         "entry_id": {
-          "name": "Entry"
+          "name": "Room",
+          "description": "The HVAC Horizon room with the pending model update suggestion."
         },
         "accept": {
-          "name": "Accept"
+          "name": "Accept update",
+          "description": "Turn on to adopt the new baseline, or turn off to dismiss the suggestion."
         }
       }
     },
     "generate_investigation_report": {
-      "name": "Generate investigation report",
-      "description": "Build a report on the AC from the last 24 hours of readings. Uses the conversation agent when one is set and the daily model budget allows; otherwise stores the rule-based report.",
+      "name": "Generate 24-hour investigation report",
+      "description": "Build a 24-hour diagnostic report on how the room's air conditioner performed. Uses the configured conversation agent when the daily budget allows, or falls back to the built-in rule-based report.",
       "fields": {
         "entry_id": {
-          "name": "Entry"
+          "name": "Room",
+          "description": "The HVAC Horizon room to analyse over the last 24 hours."
         }
       }
     }
   },
   "issues": {
     "sensors_stalled": {
-      "title": "HVAC Horizon sensors not updating",
-      "description": "These sensors have not updated recently: {sensors}. The AC and heater stop while the outdoor sensor is stale or no room sensor is fresh."
+      "title": "Sensors not updating",
+      "description": "These sensors have not reported recently: {sensors}. Heating and cooling are paused while the outdoor sensor is stale or no room sensor is updating. Check sensor batteries, wireless signal, or integrations."
     },
     "heating_failure": {
-      "title": "HVAC Horizon heater is not warming the room",
-      "description": "The heater has been on for 60 minutes and the room has risen less than 0.5 °C. Check the heater and its switch."
+      "title": "Heater is not warming the room",
+      "description": "The heater has been on for 60 minutes, but the room temperature rose by less than 0.5 °C. Check that the heater has power, its switch is responding, and its own thermostat is turned up."
     },
     "ac_failure": {
-      "title": "HVAC Horizon AC is not running its compressor",
-      "description": "The AC has been in {mode} mode for 20 minutes while the room still needs it, and its power sensor shows the compressor ran for less than half of that time. Check the unit for a fault. On a portable unit, check whether the water tank is full."
+      "title": "Air conditioner compressor is not running",
+      "description": "The air conditioner has been in {mode} mode for 20 minutes while the room still needs it, but its power sensor shows the compressor ran for less than half that time. Check the unit for a fault or tripped breaker; on a portable unit, check whether the water tank is full."
     },
     "mode_mismatch": {
-      "title": "HVAC Horizon mode does not match",
-      "description": "The AC is in a different mode than HVAC Horizon last set. Check whether it was changed on the unit or another automation."
+      "title": "Air conditioner mode does not match",
+      "description": "The air conditioner is running in a different mode than HVAC Horizon last requested. Check whether someone changed it with the remote control, or whether another automation is overriding it."
     }
   },
   "entity": {
     "sensor": {
       "minutes_to_setpoint": {
-        "name": "Minutes to setpoint"
+        "name": "Time to target"
       },
       "energy_kwh": {
-        "name": "Energy to setpoint"
+        "name": "Energy to target"
       },
       "cost": {
-        "name": "Cost to setpoint"
+        "name": "Cost to target"
       },
       "status": {
-        "name": "Status"
+        "name": "Forecast status"
       },
       "samples": {
         "name": "Samples collected"
@@ -655,10 +686,22 @@
         "name": "Forecast error"
       },
       "day_type": {
-        "name": "Day type"
+        "name": "Day type",
+        "state": {
+          "hot": "Hot",
+          "warm": "Warm",
+          "mild": "Mild",
+          "cool": "Cool",
+          "cold": "Cold"
+        }
       },
       "night_plan": {
-        "name": "Night plan"
+        "name": "Overnight plan",
+        "state": {
+          "pre-cool": "Pre-cool",
+          "hold": "Hold",
+          "none": "None"
+        }
       },
       "precool_status": {
         "name": "Pre-cool status"
@@ -667,19 +710,24 @@
         "name": "Daily briefing"
       },
       "window_advice": {
-        "name": "Window advice"
+        "name": "Window advice",
+        "state": {
+          "open": "Open windows",
+          "close": "Keep closed",
+          "hold": "No change"
+        }
       },
       "ventilation": {
-        "name": "Ventilation"
+        "name": "Ventilation status"
       },
       "ventilation_rate": {
         "name": "Ventilation rate"
       },
       "humidity": {
-        "name": "Humidity action"
+        "name": "Humidity status"
       },
       "compliance_pct": {
-        "name": "Comfort compliance"
+        "name": "Time in comfort"
       },
       "fan_speed": {
         "name": "Fan speed"
@@ -688,19 +736,34 @@
         "name": "Price used per kWh"
       },
       "occupancy": {
-        "name": "Occupancy"
+        "name": "Room occupancy",
+        "state": {
+          "home": "Home",
+          "away": "Away"
+        }
       },
       "solar_gain_kw": {
         "name": "Solar gain"
       },
       "band_action": {
-        "name": "Band action"
+        "name": "Comfort band state",
+        "state": {
+          "cool": "Needs cooling",
+          "heat": "Needs heating",
+          "none": "In comfort band"
+        }
       },
       "target_c": {
         "name": "Target temperature"
       },
       "preset": {
-        "name": "Preset"
+        "name": "Active preset",
+        "state": {
+          "comfort": "Comfort",
+          "eco": "Eco",
+          "boost": "Boost",
+          "away": "Away"
+        }
       },
       "samples_heat": {
         "name": "AC heat intervals"
@@ -709,19 +772,30 @@
         "name": "AC dry intervals"
       },
       "heater_feedback": {
-        "name": "Heater feedback"
+        "name": "Heater feedback",
+        "state": {
+          "not_configured": "Not configured",
+          "unavailable": "Unavailable",
+          "match": "Matches command",
+          "mismatch": "State mismatch"
+        }
       },
       "valve_opening_pct": {
         "name": "Valve opening"
       },
       "cover_action": {
-        "name": "Cover action"
+        "name": "Blind action",
+        "state": {
+          "open": "Open",
+          "close": "Close",
+          "hold": "Hold"
+        }
       },
       "second_ac": {
         "name": "Second AC"
       },
       "learning_suggestion": {
-        "name": "Learning suggestion"
+        "name": "Model update suggestion"
       },
       "sensors_stalled": {
         "name": "Stalled sensors"
@@ -730,22 +804,32 @@
         "name": "Unconfirmed commands"
       },
       "free_cooling": {
-        "name": "Free cooling"
+        "name": "Free cooling",
+        "state": {
+          "idle": "Idle",
+          "running": "Running",
+          "gave_up": "Switched to AC"
+        }
       },
       "forecast_mode": {
-        "name": "Forecast mode"
+        "name": "Forecast mode",
+        "state": {
+          "cool": "Cooling",
+          "heat": "Heating",
+          "dry": "Dehumidifying"
+        }
       },
       "forecast_target": {
         "name": "Forecast target"
       },
       "fit_corrections": {
-        "name": "Fit corrections"
+        "name": "Model corrections"
       },
       "fit_window_days": {
-        "name": "Fit window"
+        "name": "Learning window"
       },
       "kept_models": {
-        "name": "Kept models"
+        "name": "Retained models"
       },
       "heat_model": {
         "name": "Heat model"
@@ -754,7 +838,7 @@
         "name": "Dry model"
       },
       "watchdog_trips": {
-        "name": "Watchdog trips"
+        "name": "Safety watchdog trips"
       },
       "rooms_max_age_s": {
         "name": "Room reading age"
@@ -763,31 +847,44 @@
         "name": "Safety output"
       },
       "economizer": {
-        "name": "Economizer"
+        "name": "Economiser stage",
+        "state": {
+          "off": "Off",
+          "open_windows": "Open windows",
+          "fan_assist": "Fan assist"
+        }
       },
       "motion_preset": {
-        "name": "Motion preset"
+        "name": "Motion preset",
+        "state": {
+          "home": "Occupied",
+          "away": "Unoccupied"
+        }
       },
       "shed": {
         "name": "Loads shed"
       },
       "restored": {
-        "name": "Load switched back on"
+        "name": "Last restored load"
       },
       "mpc_plan": {
         "name": "MPC plan steps"
       },
       "mpc_status": {
-        "name": "MPC plan effect"
+        "name": "Price planner status"
       },
       "mpc_heat_steps": {
         "name": "MPC heat plan steps"
       },
       "solar_scale": {
-        "name": "Solar scale"
+        "name": "Learned solar scale"
       },
       "heat_source": {
-        "name": "Heat source"
+        "name": "Heat source",
+        "state": {
+          "ac": "Air conditioner",
+          "boiler": "Boiler"
+        }
       },
       "heater_pid_output": {
         "name": "Heater PID output"
@@ -799,7 +896,7 @@
         "name": "TPI output"
       },
       "preheat": {
-        "name": "Preheat"
+        "name": "Pre-heat status"
       },
       "heat_up_min": {
         "name": "Heat-up time"
@@ -811,49 +908,53 @@
         "name": "Heat below"
       },
       "backtest_runs": {
-        "name": "Backtest runs"
+        "name": "Accuracy test runs"
       },
       "trv_offset_k": {
-        "name": "TRV offset"
+        "name": "Radiator valve offset"
       },
       "room_fit": {
-        "name": "Two-device room fit"
+        "name": "Dual-AC room model"
       },
       "forecast_days": {
         "name": "Forecast day counts"
       },
       "dispatch": {
-        "name": "Room dispatch"
+        "name": "Active room devices"
       },
       "pending": {
         "name": "Pending action"
       },
       "ac_setpoint_sent_c": {
-        "name": "Setpoint sent"
+        "name": "AC setpoint sent"
       },
       "ac_sensor_offset_k": {
-        "name": "Sensor offset"
+        "name": "AC sensor offset"
       },
       "minutes_low": {
-        "name": "Minutes to setpoint, low"
+        "name": "Time to target (low)"
       },
       "minutes_high": {
-        "name": "Minutes to setpoint, high"
+        "name": "Time to target (high)"
       },
       "outdoor_forecast_next_c": {
-        "name": "Outdoor forecast ahead"
+        "name": "Outdoor forecast (1/3/6 h)"
       },
       "outdoor_source": {
-        "name": "Outdoor source"
+        "name": "Outdoor temperature source",
+        "state": {
+          "sensor": "Outdoor sensor",
+          "forecast": "Weather forecast"
+        }
       },
       "solar_factor": {
         "name": "Solar cloud factor"
       },
       "outdoor_bias_now_k": {
-        "name": "Outdoor forecast bias"
+        "name": "Forecast temperature bias"
       },
       "outdoor_bias_pairs": {
-        "name": "Outdoor bias pairs"
+        "name": "Forecast bias samples"
       }
     },
     "binary_sensor": {
@@ -870,13 +971,13 @@
         "name": "Heating allowed"
       },
       "heater_pwm_on": {
-        "name": "Heater PWM on"
+        "name": "Heater cycling on"
       },
       "external_change": {
         "name": "External change"
       },
       "vacation": {
-        "name": "Vacation mode"
+        "name": "Holiday mode"
       },
       "boiler_demand": {
         "name": "Boiler demand"

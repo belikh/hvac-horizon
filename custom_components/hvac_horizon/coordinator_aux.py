@@ -56,7 +56,9 @@ class AuxMixin:
             return
         notification_id = f"{self.entry.entry_id}_{kind}"
         if current:
-            persistent_notification.async_create(self.hass, message, title="HVAC Horizon", notification_id=notification_id)
+            persistent_notification.async_create(
+                self.hass, message, title=f"HVAC Horizon — {self.entry.title}", notification_id=notification_id
+            )
         else:
             persistent_notification.async_dismiss(self.hass, notification_id)
 

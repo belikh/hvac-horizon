@@ -654,7 +654,13 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
                 restore = shed_restore(total_w, float(max_w), shed_now)
                 if restore is not None and self._inputs_seen and await self._drive_restore(restore):
                     result["restored"] = restore
-            self._notify_transition("lock", "_lock_notified", self._locked, "HVAC Horizon control is locked.", "HVAC Horizon control is unlocked.")
+            self._notify_transition(
+                "lock",
+                "_lock_notified",
+                self._locked,
+                f"Control for {self.entry.title} is locked. No automatic commands will be sent until unlocked.",
+                f"Control for {self.entry.title} is unlocked.",
+            )
             self._ac_cooling_tick = False
             if self.settings.get(CONF_CONTROL):
                 await self._async_control(now, result)

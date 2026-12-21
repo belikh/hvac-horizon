@@ -1,192 +1,234 @@
 set_lock:
-  name: Set lock
-  description: Lock control so no commands are sent, or unlock it. Unlocking needs the configured PIN.
+  name: Set control lock
+  description: Lock room control so no automatic commands are sent, or unlock it using the configured PIN.
   fields:
     entry_id:
-      name: Entry
+      name: Room
+      description: The HVAC Horizon room to lock or unlock.
       required: true
       selector:
         config_entry:
           integration: hvac_horizon
     locked:
       name: Locked
+      description: Turn on to lock automatic control, or turn off to unlock it.
       required: true
+      default: true
       selector:
         boolean:
     pin:
       name: PIN
+      description: The PIN configured in room settings. Required when unlocking control.
       selector:
         text:
           type: password
 set_house_mode:
   name: Set house mode
-  description: Set home or away for every HVAC Horizon room. Away makes each room use its away setpoint.
+  description: Switch every HVAC Horizon room between home and away mode. Away mode applies each room's away temperature.
   fields:
     mode:
       name: Mode
+      description: Choose Home for normal operation or Away to use away temperatures across every room.
       required: true
+      default: home
       selector:
         select:
+          translation_key: house_mode
           options:
             - home
             - away
 export_csv:
-  name: Export CSV
-  description: Return the stored readings as CSV text, in the layout the backfill tool reads.
+  name: Export readings as CSV
+  description: Return stored thermal readings as CSV text compatible with the backfill tool.
   fields:
     entry_id:
-      name: Entry
+      name: Room
+      description: The HVAC Horizon room whose readings to export.
       required: true
       selector:
         config_entry:
           integration: hvac_horizon
 reset_learning:
-  name: Reset learning
-  description: Forget the stored samples and the fitted model for an HVAC Horizon entry.
+  name: Reset learned model
+  description: Clear all stored samples and the learned thermal model for a room so learning starts fresh.
   fields:
     entry_id:
-      name: Entry
-      description: The HVAC Horizon entry to reset.
+      name: Room
+      description: The HVAC Horizon room whose learned model and samples to clear.
       required: true
       selector:
         config_entry:
           integration: hvac_horizon
 export_samples:
-  name: Export samples
-  description: Return the stored readings for an HVAC Horizon entry.
+  name: Export stored readings
+  description: Return the stored thermal readings for a room as structured data.
   fields:
     entry_id:
-      name: Entry
+      name: Room
+      description: The HVAC Horizon room whose stored readings to return.
       required: true
       selector:
         config_entry:
           integration: hvac_horizon
 start_autotune:
-  name: Start auto-tune
-  description: Start a relay test at a setpoint. It switches the heater plug on and off, obeys the heat-on threshold and the AC cooling cutoff, and ends after 120 minutes. The setpoint must be at least 2 K above the room. Do not use while the AC is under test.
+  name: Start heater auto-tune
+  description: Run an automatic heater tuning test (up to 120 minutes) to learn PID gains. Switches the heater on and off around the target temperature while respecting safety limits. Target must be at least 2 °C above the current room temperature; do not run while testing the AC.
   fields:
     entry_id:
-      name: Entry
+      name: Room
+      description: The HVAC Horizon room whose heater to tune.
       required: true
       selector:
         config_entry:
           integration: hvac_horizon
     setpoint:
-      name: Setpoint
+      name: Target temperature
+      description: Tuning target temperature (15 to 26 °C), at least 2 °C above the current room temperature.
       required: true
+      default: 22.0
+      example: 22.0
       selector:
         number:
           min: 15
           max: 26
           step: 0.5
           unit_of_measurement: "°C"
+          mode: box
 cancel_autotune:
-  name: Cancel auto-tune
-  description: End a running relay test and turn the heater off.
+  name: Cancel heater auto-tune
+  description: Stop a running heater tuning test and switch the heater off immediately.
   fields:
     entry_id:
-      name: Entry
+      name: Room
+      description: The HVAC Horizon room whose tuning test to cancel.
       required: true
       selector:
         config_entry:
           integration: hvac_horizon
 what_if:
-  name: What-if forecast
-  description: Forecast minutes, energy and cost to a target for given conditions, using the current model and price slots.
+  name: Run what-if forecast
+  description: Estimate time, energy and cost to reach a target temperature under custom conditions using the room's current thermal model and electricity prices.
   fields:
     entry_id:
-      name: Entry
+      name: Room
+      description: The HVAC Horizon room whose thermal model and price forecast to use.
       required: true
       selector:
         config_entry:
           integration: hvac_horizon
     room_c:
       name: Room temperature
+      description: Starting indoor temperature for the simulation.
       required: true
+      default: 27.0
+      example: 27.0
       selector:
         number:
           min: 0
           max: 50
           step: 0.1
           unit_of_measurement: "°C"
+          mode: box
     target_c:
-      name: Target
+      name: Target temperature
+      description: Desired indoor temperature to reach.
       required: true
+      default: 24.0
+      example: 24.0
       selector:
         number:
           min: 0
           max: 50
           step: 0.1
           unit_of_measurement: "°C"
+          mode: box
     outdoor_c:
       name: Outdoor temperature
+      description: Assumed outdoor temperature during the run.
       required: true
+      default: 32.0
+      example: 32.0
       selector:
         number:
           min: -20
           max: 60
           step: 0.1
           unit_of_measurement: "°C"
+          mode: box
     power_kw:
       name: AC power
+      description: Assumed air conditioner running power in kilowatts.
       required: true
+      default: 1.2
+      example: 1.2
       selector:
         number:
           min: 0
           max: 10
           step: 0.05
           unit_of_measurement: kW
+          mode: box
 start_timed_preset:
   name: Start timed preset
-  description: Use a preset's setpoint for a set number of minutes, then return to the normal preset.
+  description: Apply a preset temporarily for a chosen number of minutes, then automatically return to the scheduled preset.
   fields:
     entry_id:
-      name: Entry
+      name: Room
+      description: The HVAC Horizon room to apply the timed preset to.
       required: true
       selector:
         config_entry:
           integration: hvac_horizon
     preset:
       name: Preset
+      description: The preset to hold temporarily.
       required: true
+      default: boost
       selector:
         select:
+          translation_key: service_preset
           options:
             - comfort
             - eco
             - boost
             - away
     minutes:
-      name: Minutes
+      name: Duration
+      description: How many minutes to hold the preset (1 to 720).
       required: true
+      default: 60
+      example: 60
       selector:
         number:
           min: 1
           max: 720
           unit_of_measurement: min
-
+          mode: box
 respond_suggestion:
-  name: Respond to learning suggestion
-  description: Accept the learned heat gain as the new baseline, or dismiss the current suggestion until the gain changes again.
+  name: Respond to model update suggestion
+  description: Accept the newly learned room heat gain as the baseline, or dismiss the suggestion until heat gain changes again.
   fields:
     entry_id:
-      name: Entry
+      name: Room
+      description: The HVAC Horizon room with the pending model update suggestion.
       required: true
       selector:
         config_entry:
           integration: hvac_horizon
     accept:
-      name: Accept
+      name: Accept update
+      description: Turn on to adopt the new baseline, or turn off to dismiss the suggestion.
       required: true
+      default: true
       selector:
         boolean:
-
 generate_investigation_report:
-  name: Generate investigation report
-  description: Build a report on the AC from the last 24 hours of readings. Uses the conversation agent when one is set and the daily model budget allows; otherwise stores the rule-based report.
+  name: Generate 24-hour investigation report
+  description: Build a 24-hour diagnostic report on how the room's air conditioner performed. Uses the configured conversation agent when the daily budget allows, or falls back to the built-in rule-based report.
   fields:
     entry_id:
-      name: Entry
+      name: Room
+      description: The HVAC Horizon room to analyse over the last 24 hours.
       required: true
       selector:
         config_entry:
