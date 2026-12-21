@@ -257,3 +257,65 @@ class ModeLabelTests(unittest.TestCase):
         self.assertGreater(counts["heat"], 0)
         self.assertGreater(counts["dry"], 0)
         self.assertEqual(len(samples_from_entries(entries)), counts["off"] + counts["cool"])
+
+    def test_unavailable_and_unknown_modes_are_never_cooling(self):
+        from custom_components.hvac_horizon.room_model.collector import _interval_kind
+
+        a = Entry(t=0.0, room_c=26.0, outdoor_c=30.0, power_w=1100.0, mode="unavailable")
+        b = Entry(t=300.0, room_c=26.1, outdoor_c=30.0, power_w=1100.0, mode="cool")
+        self.assertEqual(_interval_kind(a, b, 1.1), "other")
+        c = Entry(t=0.0, room_c=26.0, outdoor_c=30.0, power_w=1100.0, mode="unknown")
+        self.assertEqual(_interval_kind(c, b, 1.1), "other")
+
+    def test_entries_from_history_records_modes_and_skips_missing_or_outages(self):
+        from custom_components.hvac_horizon.room_model.collector import entries_from_history
+
+        rooms = [[(0.0, 26.0), (600.0, None), (900.0, 26.2)]]
+        outdoor = [(0.0, 30.0)]
+        power = [(0.0, 1000.0), (1200.0, None), (1500.0, 0.0)]
+        modes = [(0.0, "heat"), (300.0, "cool"), (900.0, "unavailable"), (1500.0, "off")]
+        entries = entries_from_history(rooms, outdoor, power, start=0.0, end=1500.0, step=300.0, modes=modes)
+        self.assertEqual([(e.t, e.mode, e.power_w) for e in entries], [(0.0, "heat", 1000.0), (300.0, "cool", 1000.0), (1500.0, "off", 0.0)])
+
+    def test_entries_from_history_skips_before_first_mode(self):
+        from custom_components.hvac_horizon.room_model.collector import entries_from_history
+
+        entries = entries_from_history([[(0.0, 26.0)]], [(0.0, 30.0)], [(0.0, 1000.0)], start=0.0, end=600.0, step=300.0, modes=[(600.0, "cool")])
+        self.assertEqual([(e.t, e.mode) for e in entries], [(600.0, "cool")])
+
+    def test_heat_pct_aligns_with_second_reading_in_interval(self):
+        from custom_components.hvac_horizon.room_model.collector import (
+            heat_pairs_from_entries,
+            mode_samples_from_entries,
+            room_samples_from_entries,
+        )
+
+        # Entry at t=300 carries the heater duty applied during (0, 300).
+        entries = [
+            Entry(t=0.0, room_c=20.0, outdoor_c=10.0, power_w=0.0, mode="off", heat_pct=0.0),
+            Entry(t=300.0, room_c=20.2, outdoor_c=10.0, power_w=0.0, mode="off", heat_pct=80.0),
+            Entry(t=600.0, room_c=20.1, outdoor_c=10.0, power_w=0.0, mode="off", heat_pct=0.0),
+        ]
+        pairs = heat_pairs_from_entries(entries)
+        self.assertEqual([duty for _, duty in pairs], [80.0, 0.0])
+        # samples_from_entries excludes intervals with heater on (0->300), keeping 300->600.
+        self.assertEqual([s.temp_c for s in samples_from_entries(entries)], [20.2])
+        room_samples = room_samples_from_entries(entries)
+        self.assertEqual([s.device_kw["heater"] for s in room_samples], [1.0, 0.0])
+
+        # Same check for mode_samples_from_entries: b.heat_pct=50 excludes (0, 300), not (300, 600).
+        dry_entries = [
+            Entry(t=0.0, room_c=24.0, outdoor_c=25.0, power_w=800.0, mode="dry", heat_pct=0.0),
+            Entry(t=300.0, room_c=24.0, outdoor_c=25.0, power_w=800.0, mode="dry", heat_pct=50.0),
+            Entry(t=600.0, room_c=24.0, outdoor_c=25.0, power_w=800.0, mode="dry", heat_pct=0.0),
+        ]
+        self.assertEqual([s.temp_c for s in mode_samples_from_entries(dry_entries, "dry")], [24.0])
+        self.assertEqual(len(mode_samples_from_entries(dry_entries, "dry")), 1)
+        self.assertEqual(mode_samples_from_entries(dry_entries, "dry")[0].temp_c, 24.0)
+        # Distinguish start reading cleanly by giving distinct temps:
+        dry_distinct = [
+            Entry(t=0.0, room_c=24.1, outdoor_c=25.0, power_w=800.0, mode="dry", heat_pct=0.0),
+            Entry(t=300.0, room_c=24.2, outdoor_c=25.0, power_w=800.0, mode="dry", heat_pct=50.0),
+            Entry(t=600.0, room_c=24.3, outdoor_c=25.0, power_w=800.0, mode="dry", heat_pct=0.0),
+        ]
+        self.assertEqual([s.temp_c for s in mode_samples_from_entries(dry_distinct, "dry")], [24.2])

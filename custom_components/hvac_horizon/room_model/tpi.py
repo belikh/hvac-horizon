@@ -14,14 +14,28 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .model import MIN_OUTDOOR_SPREAD_K, Fit, NotEnoughData, Sample, _invert, _least_squares
+from .model import (
+    MAX_CONDITION,
+    MIN_COEFFICIENT,
+    MIN_OUTDOOR_SPREAD_K,
+    Fit,
+    NotEnoughData,
+    Sample,
+    _condition,
+    _invert,
+    _least_squares,
+    _normal_matrix,
+    _outlier_indices,
+)
 
 MIN_STATE_SAMPLES = 12  # about one hour of 5-minute samples in each state
 GAIN_MIN = 0.5  # the cool gain never drops below half the fitted cooling
 GAIN_MAX = 1.5  # the cool gain never rises above 1.5 times the fitted cooling
 GAIN_RATE = 0.2  # share of the gap between the gain and the implied gain applied in one interval
 GAIN_STEP_MAX = 0.02  # largest change of the cool gain in one interval
-MIN_AC_DROP_K = 0.01  # cooling per interval below this, at gain 1.0, says nothing about the gain
+GAIN_REFIT_DECAY = 0.05  # share of the online gain offset decayed toward 1.0 on each hourly refit
+MIN_AC_DROP_K = 0.05  # cooling per interval below this, at gain 1.0, says nothing about the gain
+MIN_GAIN_ERROR_K = 0.03  # prediction error below this per interval is treated as noise/quantisation
 
 
 @dataclass(frozen=True)
@@ -35,7 +49,9 @@ class TpiFit:
     k_stderr: float | None = None  # 1/h
     g_stderr: float | None = None  # K/h
     c_stderr: float | None = None  # K/h per kW, before the online gain
-    residual_k_per_h: float | None = None  # residual standard deviation of the AC-off fit, K/h
+    residual_k_per_h: float | None = None  # residual standard deviation of the fit, K/h
+    condition: float | None = None  # eigenvalue ratio of the scaled AC-off normal matrix
+    outliers_dropped: int = 0  # samples removed by the MAD residual filter
 
     def to_fit(self, cool_gain: float = 1.0) -> Fit:
         """The coefficients as a model fit. `cool_gain` scales c and its standard error; the forecast passes the online gain."""
@@ -48,7 +64,14 @@ class TpiFit:
             k_stderr=self.k_stderr,
             c_stderr=None if self.c_stderr is None else self.c_stderr * cool_gain,
             g_stderr=self.g_stderr,
+            condition=self.condition,
+            outliers_dropped=self.outliers_dropped,
         )
+
+
+def decay_gain(gain: float, rate: float = GAIN_REFIT_DECAY) -> float:
+    """Pull an online gain a share `rate` closer to 1.0 so stale drift cannot stick across refits."""
+    return 1.0 + (gain - 1.0) * (1.0 - rate)
 
 
 def adjust_cool_gain(gain: float, sample: Sample, tpi: TpiFit) -> float:
@@ -56,7 +79,7 @@ def adjust_cool_gain(gain: float, sample: Sample, tpi: TpiFit) -> float:
 
     The implied gain is the value that would have predicted the measured room change. The gain moves toward it by
     GAIN_RATE of the gap, by at most GAIN_STEP_MAX, and stays within GAIN_MIN to GAIN_MAX. The gain comes back
-    unchanged when the interval has no AC power or too little predicted cooling.
+    unchanged when the interval has no AC power, too little predicted cooling, or an error within MIN_GAIN_ERROR_K.
     """
     if sample.power_kw <= 0 or sample.minutes <= 0 or tpi.c <= 0:
         return gain
@@ -66,6 +89,9 @@ def adjust_cool_gain(gain: float, sample: Sample, tpi: TpiFit) -> float:
         return gain
     rise_without_ac = (tpi.k * (sample.outdoor_c - sample.temp_c) + tpi.g) * dt_h  # K, the AC off
     measured = sample.temp_next_c - sample.temp_c  # K, as the room changed
+    predicted = rise_without_ac - drop_at_unit_gain * gain
+    if abs(measured - predicted) < MIN_GAIN_ERROR_K:
+        return gain
     implied = (rise_without_ac - measured) / drop_at_unit_gain
     step = max(-GAIN_STEP_MAX, min(GAIN_STEP_MAX, GAIN_RATE * (implied - gain)))
     return min(GAIN_MAX, max(GAIN_MIN, gain + step))
@@ -74,21 +100,49 @@ def adjust_cool_gain(gain: float, sample: Sample, tpi: TpiFit) -> float:
 HEAT_RATE_MAX = 20.0  # K/h at full heater output; a learned heat rate above this is clamped
 
 
+def _fit_off_rates(off: list[Sample]) -> tuple[float, float, float, float | None, float | None, float | None, float, int, list[Sample]]:
+    """Fit k and g from AC-off samples with MAD outlier rejection and a condition-number gate."""
+    rows = [[s.outdoor_c - s.temp_c, 1.0] for s in off]
+    y = [(s.temp_next_c - s.temp_c) / (s.minutes / 60.0) for s in off]
+    if max(r[0] for r in rows) - min(r[0] for r in rows) < MIN_OUTDOOR_SPREAD_K:
+        raise NotEnoughData("AC-off intervals hardly varied in outdoor minus room temperature")
+    k_raw, g = _least_squares(rows, y, [0, 1])
+    dropped = 0
+    bad = _outlier_indices([t - (k_raw * r[0] + g * r[1]) for r, t in zip(rows, y)])
+    kept_off = off
+    if bad and len(rows) - len(bad) >= MIN_STATE_SAMPLES:
+        keep = [i for i in range(len(rows)) if i not in bad]
+        rows = [rows[i] for i in keep]
+        y = [y[i] for i in keep]
+        kept_off = [off[i] for i in keep]
+        dropped = len(bad)
+        if max(r[0] for r in rows) - min(r[0] for r in rows) < MIN_OUTDOOR_SPREAD_K:
+            raise NotEnoughData("AC-off intervals hardly varied in outdoor minus room temperature")
+        k_raw, g = _least_squares(rows, y, [0, 1])
+    cond = _condition(_normal_matrix(rows, [0, 1]))
+    if cond > MAX_CONDITION:
+        raise NotEnoughData(
+            f"AC-off samples are nearly collinear (condition {cond:.0f} above {MAX_CONDITION:.0f}); cannot separate heat gain"
+        )
+    k = max(k_raw, 0.0)
+    k_stderr, g_stderr, residual = _off_fit_errors(rows, y, k_raw, g)
+    return k_raw, k, g, k_stderr, g_stderr, residual, cond, dropped, kept_off
+
+
 def learn_passive_rates(samples: list[Sample]) -> TpiFit:
     """Fit k and g of a room with no AC, from the intervals in which nothing heated or cooled. c is 0.
 
-    Raises NotEnoughData with too few samples or when outdoor minus room temperature hardly varied.
+    Raises NotEnoughData with too few samples, poor conditioning, or when outdoor minus room temperature hardly varied.
     """
     off = [s for s in samples if s.minutes > 0 and s.power_kw <= 0]
     if len(off) < MIN_STATE_SAMPLES:
         raise NotEnoughData(f"need {MIN_STATE_SAMPLES} samples with the heater off, got {len(off)}")
-    rows = [[s.outdoor_c - s.temp_c, 1.0] for s in off]
-    y = [(s.temp_next_c - s.temp_c) / (s.minutes / 60.0) for s in off]
-    if max(r[0] for r in rows) - min(r[0] for r in rows) < MIN_OUTDOOR_SPREAD_K:
-        raise NotEnoughData("outdoor minus room temperature hardly varied; cannot fit heat gain")
-    k_raw, g = _least_squares(rows, y, [0, 1])
-    k_stderr, g_stderr, residual = _off_fit_errors(rows, y, k_raw, g)
-    return TpiFit(k=max(k_raw, 0.0), g=g, c=0.0, samples_off=len(off), samples_on=0, k_stderr=k_stderr, g_stderr=g_stderr, residual_k_per_h=residual)
+    _, k, g, k_stderr, g_stderr, residual, cond, dropped, _ = _fit_off_rates(off)
+    return TpiFit(
+        k=k, g=g, c=0.0, samples_off=len(off), samples_on=0,
+        k_stderr=k_stderr, g_stderr=g_stderr, residual_k_per_h=residual,
+        condition=cond, outliers_dropped=dropped,
+    )
 
 
 def learn_heat_rate(pairs: list[tuple[Sample, float]], k: float, g: float) -> float:
@@ -153,6 +207,9 @@ def adjust_heat_gain(gain: float, sample: Sample, duty_pct: float, heat_rate: fl
         return gain
     passive = (k * (sample.outdoor_c - sample.temp_c) + g) * dt_h  # K, the room drifts without the heater
     measured = sample.temp_next_c - sample.temp_c  # K, as the room changed
+    predicted = passive + heat_at_unit_gain * gain
+    if abs(measured - predicted) < MIN_GAIN_ERROR_K:
+        return gain
     implied = (measured - passive) / heat_at_unit_gain
     step = max(-GAIN_STEP_MAX, min(GAIN_STEP_MAX, GAIN_RATE * (implied - gain)))
     return min(GAIN_MAX, max(GAIN_MIN, gain + step))
@@ -161,9 +218,9 @@ def adjust_heat_gain(gain: float, sample: Sample, duty_pct: float, heat_rate: fl
 def learn_room_rates(samples: list[Sample]) -> TpiFit:
     """Fit the room's k and g from the AC-off intervals, then c from the AC-on intervals.
 
-    k is the heat-gain rate toward outdoors and g the constant gain. c is the cooling per kW.
-    The fit runs on the stored history at each refit. It does not change the AC's controller gains.
-    Raises NotEnoughData when a state has too few samples or the temperatures barely vary.
+    Uses MAD outlier rejection on both stages, checks the condition number of the AC-off fit, and rejects
+    non-positive cooling coefficients so a degenerate fit never masks the single-stage model.
+    Raises NotEnoughData when a state has too few samples, poor conditioning, or non-positive cooling.
     """
     usable = [s for s in samples if s.minutes > 0]
     off = [s for s in usable if s.power_kw <= 0]
@@ -174,30 +231,62 @@ def learn_room_rates(samples: list[Sample]) -> TpiFit:
     if max(x1) - min(x1) < MIN_OUTDOOR_SPREAD_K:
         raise NotEnoughData("outdoor minus room temperature hardly varied; cannot fit heat gain")
 
-    rows = [[s.outdoor_c - s.temp_c, 1.0] for s in off]
-    y = [(s.temp_next_c - s.temp_c) / (s.minutes / 60.0) for s in off]
-    if max(r[0] for r in rows) - min(r[0] for r in rows) < MIN_OUTDOOR_SPREAD_K:
-        raise NotEnoughData("AC-off intervals hardly varied in outdoor minus room temperature")
-    k_raw, g = _least_squares(rows, y, [0, 1])
-    k = max(k_raw, 0.0)
-    k_stderr, g_stderr, residual = _off_fit_errors(rows, y, k_raw, g)
+    _, k, g, k_stderr, g_stderr, _, cond, dropped_off, kept_off = _fit_off_rates(off)
 
     # With k and g fixed, each AC-on interval gives c = (k x1 + g - y) / P. Least squares over the on intervals.
-    num = 0.0
-    den = 0.0
-    for s in on:
-        rise = (s.temp_next_c - s.temp_c) / (s.minutes / 60.0)
-        predicted_without_ac = k * (s.outdoor_c - s.temp_c) + g
-        num += s.power_kw * (predicted_without_ac - rise)
-        den += s.power_kw * s.power_kw
+    def _fit_c(group: list[Sample]) -> tuple[float, float]:
+        num = 0.0
+        den = 0.0
+        for s in group:
+            rise = (s.temp_next_c - s.temp_c) / (s.minutes / 60.0)
+            predicted_without_ac = k * (s.outdoor_c - s.temp_c) + g
+            num += s.power_kw * (predicted_without_ac - rise)
+            den += s.power_kw * s.power_kw
+        return num, den
+
+    num, den = _fit_c(on)
     if den <= 0:
         raise NotEnoughData("AC power never varied; cannot separate cooling from heat gain")
-    c = max(num / den, 0.0)
-    c_stderr = _on_fit_error(on, k, g, num / den, den)
+    c_raw = num / den
+    dropped_on = 0
+    kept_on = on
+    on_res = [
+        (k * (s.outdoor_c - s.temp_c) + g - (s.temp_next_c - s.temp_c) / (s.minutes / 60.0)) - c_raw * s.power_kw
+        for s in on
+    ]
+    bad_on = _outlier_indices(on_res)
+    if bad_on and len(on) - len(bad_on) >= MIN_STATE_SAMPLES:
+        kept_on = [s for i, s in enumerate(on) if i not in bad_on]
+        dropped_on = len(bad_on)
+        num, den = _fit_c(kept_on)
+        if den <= 0:
+            raise NotEnoughData("AC power never varied; cannot separate cooling from heat gain")
+        c_raw = num / den
+    c = max(c_raw, 0.0)
+    if c < MIN_COEFFICIENT:
+        raise NotEnoughData("cooling effect is zero or negative; cannot fit room cooling rate")
+    c_stderr = _on_fit_error(kept_on, k, g, c_raw, den)
+    residual = _combined_residual(kept_off, kept_on, k, g, c)
     return TpiFit(
         k=k, g=g, c=c, samples_off=len(off), samples_on=len(on),
-        k_stderr=k_stderr, g_stderr=g_stderr, c_stderr=c_stderr, residual_k_per_h=residual,
+        k_stderr=k_stderr, g_stderr=g_stderr, c_stderr=c_stderr,
+        residual_k_per_h=residual, condition=cond, outliers_dropped=dropped_off + dropped_on,
     )
+
+
+def _combined_residual(off: list[Sample], on: list[Sample], k: float, g: float, c: float) -> float | None:
+    """Residual standard deviation across kept AC-off and AC-on samples, K/h, comparable to model.fit()."""
+    kept = off + on
+    dof = len(kept) - 3
+    if dof <= 0:
+        return None
+    sse = 0.0
+    for s in kept:
+        rise = (s.temp_next_c - s.temp_c) / (s.minutes / 60.0)
+        pred = k * (s.outdoor_c - s.temp_c) + g - c * s.power_kw
+        err = rise - pred
+        sse += err * err
+    return math.sqrt(sse / dof)
 
 
 def _off_fit_errors(rows: list[list[float]], y: list[float], k: float, g: float) -> tuple[float | None, float | None, float | None]:
@@ -244,11 +333,11 @@ def tpi_threshold_forced_off(room_c: float, target_c: float, slope: float | None
     """True when the activation thresholds force the TPI output to 0.
 
     `slope` is the room's
-    change since the previous tick, so its sign is the trend. A rising room is forced off when it is more than
+    change since the previous tick, so its sign is the trend. A rising or flat room is forced off when it is more than
     `high_k` above the target. A falling room is forced off when it is more than `low_k` above the target.
     The rule does not apply when there is no slope, or when either threshold is 0 or below.
     """
     if slope is None or high_k <= 0 or low_k <= 0:
         return False
     error = room_c - target_c
-    return (slope > 0 and error > high_k) or (slope < 0 and error > low_k)
+    return (slope >= 0 and error > high_k) or (slope < 0 and error > low_k)

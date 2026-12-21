@@ -55,11 +55,12 @@ def _scrub(value: Any) -> Any:
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     coordinator = entry.runtime_data
     data = coordinator.data or {}
+    active = coordinator._active_fit()
     return {
         "config": _scrub(async_redact_data(dict(entry.data), TO_REDACT)),
         "options": _scrub(async_redact_data(dict(entry.options), TO_REDACT)),
         "status": _scrub(async_redact_data({k: v for k, v in data.items() if k not in ("reason",)}, TO_REDACT)),
         "samples": len(coordinator._entries),
-        "fit": None if coordinator._fit is None else {"k": coordinator._fit.k, "c": coordinator._fit.c, "g": coordinator._fit.g},
+        "fit": None if active is None else {"k": active.k, "c": active.c, "g": active.g},
         "domain": DOMAIN,
     }

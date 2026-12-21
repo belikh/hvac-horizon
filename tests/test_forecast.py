@@ -126,6 +126,17 @@ class ForecastTests(unittest.TestCase):
         self.assertIsNotNone(low)
         self.assertIsNone(high)
 
+    def test_best_eq_evaluates_time_varying_fit_at(self):
+        # At t=0 strong solar gain (g=1.2) puts equilibrium at 30 + (1.2 - 1.5)/0.4 = 29.25 C (above target 26 C).
+        # After 60 min sunset drops g to 0.0, equilibrium falls to 26.25 C, or with g=-0.5 to 25.0 C (< 26 C).
+        def fit_at(minute: float, _outdoor: float) -> Fit:
+            return Fit(k=0.4, c=1.5, g=1.2 if minute < 60.0 else -0.5, samples=200)
+
+        f = forecast(FIT, 28.0, 26.0, 30.0, 1.0, [], fit_at=fit_at)
+        self.assertTrue(f.reachable)
+        self.assertIsNotNone(f.minutes)
+        self.assertGreater(f.minutes, 60.0)
+
 
 if __name__ == "__main__":
     unittest.main()
