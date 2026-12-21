@@ -2,18 +2,18 @@
   "config": {
     "step": {
       "area": {
-        "title": "Area",
-        "description": "Pick the Home Assistant area of the room. The next forms then suggest the AC and the sensors found in that area, the room is named after it, and its thermostat and sensors are placed in it. Check each suggestion before you submit. Leave this empty to pick every entity yourself.",
+        "title": "Choose room area",
+        "description": "Pick the Home Assistant area for this room to pre-fill its AC and sensors, name the room automatically, and place its entities in that area. Leave empty to pick every entity yourself.",
         "data": {
-          "area": "Area of the room"
+          "area": "Room area"
         },
         "data_description": {
-          "area": "An area from Settings > Areas. Add the room's AC and sensors to the area first to have them suggested."
+          "area": "An area from Settings > Areas, labels & zones. Assign the room's AC and sensors to the area first so HVAC Horizon can spot them."
         }
       },
       "room": {
-        "title": "Room",
-        "description": "Pick the devices and sensors of one room. A room needs an AC or a heater switch, at least one room temperature sensor and an outdoor temperature sensor. An AC also needs its power: a sensor, or its rated watts. Nothing is controlled yet: a new room only observes until you turn control on under Advanced.",
+        "title": "Room essentials",
+        "description": "Confirm the core devices and temperature sensors for this room. Every room needs an AC or heater switch, at least one room temperature sensor, and an outdoor temperature sensor. New rooms start safely in observe-only mode.{detected_note}",
         "data": {
           "area": "Area",
           "climate": "Air conditioner",
@@ -24,322 +24,460 @@
           "outdoor": "Outdoor temperature sensor"
         },
         "data_description": {
-          "area": "The Home Assistant area of this room. The room's thermostat and sensors are placed in it. Changing it here moves them. It changes no device command.",
-          "climate": "The climate entity of the room's AC. Leave it empty for a room with heating only. A room needs an AC or a heater switch.",
-          "power": "A sensor that reads the power of the whole AC unit in watts, such as a metering wall plug. Energy and cost then come from measured power. An AC needs this or its rated power.",
-          "ac_rated_w": "Only for an AC with no power sensor. Enter the watts the unit draws while it runs, from its label or manual. Energy and cost are then estimates.",
-          "heater_switch": "The switch or smart plug of a separate heater. It adds the heat mode. Leave it empty when the room has no separate heater.",
-          "room_sensors": "One or more temperature sensors in the room, out of the AC's air stream. With several, the room temperature is their median.",
-          "outdoor": "A temperature sensor outside, in the shade. The room model and the forecast need it."
+          "area": "The Home Assistant area of this room. The room's thermostat and sensors are placed in it; changing it here moves them.",
+          "climate": "The climate entity of the room's AC. Leave empty for a heating-only room. Every room needs an AC or a heater switch.",
+          "power": "A sensor reading the AC's live power in watts, such as a metering plug. Enables measured energy and cost. An AC needs this or its rated power.",
+          "ac_rated_w": "For an AC without a power sensor. Enter the watts the unit draws while running from its label so energy and cost can be estimated.",
+          "heater_switch": "The switch or smart plug of a separate heater. Adds heating mode; leave empty if the room has no separate heater.",
+          "room_sensors": "One or more temperature sensors in the room, away from the AC's airflow. With multiple sensors, their median is used.",
+          "outdoor": "A shaded outdoor temperature sensor. Required by the thermal room model and forecasts."
+        }
+      },
+      "menu": {
+        "title": "Room setup summary",
+        "description": "Your room essentials are ready. Finish now to start safely in observe-only mode, or configure any optional category below.\n\n{summary}",
+        "menu_options": {
+          "finish": "Finish setup (start in observe-only mode)",
+          "detected": "Connect detected sensors",
+          "control": "Control, safety & smart features",
+          "comfort": "Temperatures & presets",
+          "schedule": "Daily schedule",
+          "weather_solar": "Weather, sun & blinds",
+          "occupancy": "People, motion & windows",
+          "air_quality": "Humidity, air quality & fans",
+          "heater": "Heating, valves & tuning",
+          "energy": "Electricity pricing & power limits",
+          "fleet": "Extra room coolers & heaters"
+        }
+      },
+      "detected": {
+        "title": "Connect detected sensors",
+        "description": "HVAC Horizon spotted these optional sensors in your room's area or Home Assistant. Keep the ones you want to connect, clear any you want to skip, and select Submit.",
+        "data": {
+          "room_humidity": "Room humidity sensor",
+          "window": "Window or door contact sensor",
+          "motion": "Room motion or occupancy sensor",
+          "co2": "CO2 sensor (ppm)",
+          "pm25": "PM2.5 fine dust sensor",
+          "cover": "Sun-shading blind or shutter",
+          "weather": "Weather forecast entity",
+          "price": "Electricity price sensor"
+        },
+        "data_description": {
+          "room_humidity": "Adds a humidity target to the thermostat and enables dehumidifier, humidifier or AC dry mode control.",
+          "window": "Pauses cooling and heating when a window or door stays open past the grace period.",
+          "motion": "Marks the room active on motion or occupancy and steps back to Eco or Away when idle.",
+          "co2": "Monitors indoor CO2 and can drive a fresh-air room fan above 1000 ppm.",
+          "pm25": "Monitors fine dust and can drive a fresh-air room fan above 25 µg/m³.",
+          "cover": "Closes a motorised blind when sunlight adds significant heat through the main window.",
+          "weather": "Provides hourly outdoor temperature forecasts and backs up the outdoor sensor if it goes silent.",
+          "price": "Provides live electricity pricing for cost forecasts and price-aware cooling."
+        }
+      },
+      "control": {
+        "title": "Control, safety & smart features",
+        "description": "Turn active room control on or off here, and configure safety locks, compressor protection, linked rooms and AI notes. Leave control off to stay in observe-only mode.",
+        "data": {
+          "control": "Let HVAC Horizon control this room",
+          "night_plan_act": "Act on overnight weather plan",
+          "accuracy_panel": "Show Accuracy & Intelligence sidebar"
+        },
+        "data_description": {
+          "control": "Off (default): observe only — the room learns and forecasts without sending commands. On: HVAC Horizon drives the AC, heater and connected devices automatically.",
+          "night_plan_act": "With a weather forecast, pre-cools before a hot night and holds the AC off on a cool night. Default off: the night plan is shown on its sensor only.",
+          "accuracy_panel": "Adds a sidebar panel showing room intelligence and past forecast accuracy across all HVAC Horizon rooms. Default off."
+        },
+        "sections": {
+          "safety_timing": {
+            "name": "Safety lock, restart delay & sensor checks",
+            "description": "Protect your compressor, guard against stalled sensors, and compensate for built-in AC thermostat bias.",
+            "data": {
+              "lock_pin": "Lock PIN",
+              "min_off_min": "Compressor restart delay (minutes)",
+              "stall_window_s": "Silent sensor timeout (seconds)",
+              "setpoint_regulation": "Compensate for AC built-in sensor",
+              "min_on_min": "Legacy minimum on-time (unused)"
+            },
+            "data_description": {
+              "lock_pin": "PIN required by the set_lock action to unlock control. Stored as plain text to guard against accidental changes. Leave blank to keep the stored PIN.",
+              "min_off_min": "Wait time after stopping before a device can start again, protecting the compressor. 0 to 120 minutes, default 3. Enter 0 to disable.",
+              "stall_window_s": "300 to 3600 seconds, default 900. Devices turn off if every room sensor, or the outdoor sensor with no fresh weather forecast, stops reporting for this long.",
+              "setpoint_regulation": "Default on. Adjusts the setpoint sent to the AC for the offset between the room sensors and the AC's own sensor so the room reaches your target.",
+              "min_on_min": "Kept for older configurations and ignored. Stopping a device is never delayed."
+            }
+          },
+          "peer_and_ai": {
+            "name": "Linked neighbouring room & AI notes",
+            "description": "Let a neighbouring HVAC Horizon room lend extra cooling, or generate short written explanations with a conversation agent.",
+            "data": {
+              "peer_entry": "Linked neighbouring room",
+              "peer_setpoint_mode": "Cool linked room instead of valve",
+              "ai_conversation": "Conversation agent for explanations",
+              "ai_budget_per_day": "Explanations per day"
+            },
+            "data_description": {
+              "peer_entry": "Another HVAC Horizon room in your home. When this room is 2 °C warmer than that linked room, the peer room opens its valve to assist. Most homes leave this empty.",
+              "peer_setpoint_mode": "Lowers the linked peer room's cooling setpoint by 1 °C instead of opening its valve. Has no effect without a linked peer room.",
+              "ai_conversation": "A Home Assistant conversation agent that writes a short note when the AC changes mode using recent room data. Empty (default): nothing leaves the integration.",
+              "ai_budget_per_day": "Maximum calls to the conversation agent per day. Empty or 0 disables calls. Has no effect without a conversation agent."
+            }
+          }
         }
       },
       "comfort": {
-        "title": "Comfort and presets",
-        "description": "The temperature of each preset, and what happens while you are away. Every field has a default, so you can submit this empty.",
+        "title": "Temperatures & presets",
+        "description": "Set the target temperature for each preset and adjust how the room behaves when away or on holiday. Every field has a sensible default.",
         "data": {
           "comfort_c": "Comfort temperature (°C)",
           "eco_c": "Eco temperature (°C)",
           "boost_c": "Boost temperature (°C)",
           "away_c": "Away temperature (°C)",
-          "heat_eco_c": "Eco heating temperature (°C)",
-          "heat_boost_c": "Boost heating temperature (°C)",
-          "comfort_energy_weight": "Comfort or savings (0 to 1)",
-          "schedule": "Calendar or schedule for pre-cooling",
-          "vacation": "Vacation switch",
-          "vacation_c": "Vacation temperature (°C)",
-          "away_delay_min": "Minutes before an empty house counts as away"
+          "comfort_energy_weight": "Comfort vs savings balance (0–1)"
         },
         "data_description": {
-          "comfort_c": "The normal target of the room, 16 to 30 °C. Default 24. Setting a temperature on the thermostat replaces it.",
-          "eco_c": "The room cools above this under the eco preset and while nobody is home. Empty: eco uses the comfort temperature and an empty house uses the away temperature.",
-          "boost_c": "The room cools above this under the boost preset. Default 23.",
-          "away_c": "The room cools above this under the away preset and while nobody is home, when no eco temperature is set. Default 27.",
-          "heat_eco_c": "The room heats to this under the eco preset and while the room has no motion. Empty: comfort minus 1. Has no effect in a room that cannot heat.",
-          "heat_boost_c": "The room heats to this under the boost preset. Empty: comfort plus 1. Has no effect in a room that cannot heat.",
-          "comfort_energy_weight": "Moves the cooling target from the comfort temperature (0) toward the eco temperature (1). Needs an eco temperature. Empty or 0: off. Most rooms leave it empty.",
-          "schedule": "An entity with a next_event attribute. The room starts cooling early so it is at its target by that time, when the event is within 2 hours. Presets by time of day are set in Schedule blocks, not here.",
-          "vacation": "A switch or helper you turn on while you are away for days. While it is on the room cools above the vacation temperature and heats to 16 °C.",
-          "vacation_c": "The room cools above this while the vacation switch is on. Default 27. Has no effect without a vacation switch.",
-          "away_delay_min": "How long every presence source must read away before the away temperatures apply. Default 30. Has no effect without presence sources."
-        }
-      },
-      "price": {
-        "title": "Price",
-        "description": "An electricity price lets the forecast show a cost and lets the room cool a little less while the price is high. Submit empty to skip.",
-        "data": {
-          "price": "Electricity price sensor",
-          "price_cheap": "Cheap price",
-          "price_expensive": "Expensive price",
-          "energy": "AC energy counter (kWh)"
+          "comfort_c": "The normal target temperature of the room, 16 to 30 °C (default 24). Changing the temperature directly on the thermostat updates it.",
+          "eco_c": "Cooling target under the Eco preset and while the room is idle. Empty: Eco uses the comfort temperature and an empty home uses the away temperature.",
+          "boost_c": "Cooling target under the Boost preset (default 23 °C).",
+          "away_c": "Cooling target under the Away preset and when everyone is away with no eco temperature set (default 27 °C).",
+          "comfort_energy_weight": "Blends the cooling target from the comfort temperature (0) toward the eco temperature (1). Needs an eco temperature. Empty or 0 turns blending off."
         },
-        "data_description": {
-          "price": "A sensor whose state is the current price per kWh. For the Cost to setpoint sensor it also needs a forecast attribute: a list of time and value pairs. Empty: no cost and no price shift.",
-          "price_cheap": "In the unit of the price sensor, 0 to 10. Default 0.15. Up to the midpoint of this and the expensive price the room cools above your target as usual. Must be below the expensive price.",
-          "price_expensive": "In the unit of the price sensor, 0 to 10. Default 0.40. At or above this price the room cools above your target plus 1 °C. A price never lowers your target.",
-          "energy": "A cumulative energy counter of the AC. Used for the mean power between readings when the power sensor gives none. Most rooms leave it empty."
-        }
-      },
-      "heater": {
-        "title": "Heater",
-        "description": "How the heater behaves, and other heat sources: a radiator valve, a boiler, or the AC's heat mode. The heater switch itself is in the Room step. Submit empty to skip.",
-        "data": {
-          "heater_inverted": "Heater switch is inverted",
-          "radiators": "Heater stays warm after it stops",
-          "heater_algorithm": "Heater control method",
-          "heater_power_w": "Heater power (W)",
-          "valve": "Radiator valve opening",
-          "trv_temperature": "Radiator valve's own temperature sensor",
-          "boiler": "Boiler switch",
-          "ac_heat": "Heat with the AC",
-          "mpc_heat_plan": "Plan AC heating by price"
-        },
-        "data_description": {
-          "heater_inverted": "Turn on when the switch being on means the heater is off, as with a normally closed relay. Needs a heater switch.",
-          "radiators": "Turn on for radiators or underfloor heating. The heater then stops a little early, because it keeps warming the room for about 20 minutes. Needs a heater switch.",
-          "heater_algorithm": "PID (default) settles up to 0.5 °C below the heating target. TPI heats up to the target and uses the outdoor temperature. Needs a heater switch. Leave PID unless the room overshoots or stays short.",
-          "heater_power_w": "The watts of the heater on the heater switch, from its label. Gives the heating forecast its energy and cost. Empty: the heating forecast has minutes only.",
-          "valve": "A number entity that sets a valve or TRV opening in percent. It is fully open 1 °C below the heating target and closed at the target.",
-          "trv_temperature": "Needs a radiator valve. When the valve's own sensor reads warmer than the room, the valve opens further to make up for it: 100 points per 1 °C, between 0 and 100 %.",
-          "boiler": "A switch that calls the boiler for heat. It is on when outdoors is 5 °C or colder and the room is more than 1 °C below the comfort temperature.",
-          "ac_heat": "Lets the AC heat the room in its heat mode. Needs an AC that has a heat mode, and has no effect when a heater switch is set. Default off.",
-          "mpc_heat_plan": "With AC heating and a price forecast, heats when the price plan says to. Needs an AC with a heat mode, no heater switch and someone home. Default off. Most rooms leave it off."
-        }
-      },
-      "occupancy": {
-        "title": "Occupancy and windows",
-        "description": "Who is home, open windows, blinds, the sun on the window and the weather forecast. Each device you add here works on its own. Submit empty to skip.",
-        "data": {
-          "presence": "Presence sources",
-          "motion": "Motion sensor in the room",
-          "motion_away_min": "Minutes without motion before the room is unused",
-          "window": "Window or door sensor",
-          "window_delay_min": "Minutes a window may stay open",
-          "window_actuator": "Window opener",
-          "cover": "Blind or cover",
-          "window_azimuth": "Window direction (degrees from north)",
-          "window_area_m2": "Window area (m²)",
-          "irradiance": "Sun sensor on the window (W/m²)",
-          "weather": "Weather entity",
-          "heatwave_warning": "Heatwave warning sensor"
-        },
-        "data_description": {
-          "presence": "People, device trackers or sensors. Anyone home means home. When all read away for the away delay, the room uses the away temperatures and heats to 16 °C.",
-          "motion": "Motion means the room is in use, whatever the presence sources say. With no motion for the time below, the room cools above the eco or away temperature.",
-          "motion_away_min": "Default 30, minimum 1. Has no effect without a motion sensor.",
-          "window": "While the window has been open longer than the delay below, cooling and heating pause.",
-          "window_delay_min": "0 to 120. Default 10. Has no effect without a window sensor.",
-          "window_actuator": "A cover or switch that opens a window. The room cools with outdoor air first when outdoors is at least 2 °C cooler and at or below 24 °C. The AC takes over when that does not cool the room within 30 minutes.",
-          "cover": "Closes while the sun adds more than 0.5 kW through the window and opens again below that. Needs the window area.",
-          "window_azimuth": "0 is north, 90 east, 180 south, 270 west. Default 180. Used for solar gain, with the window area.",
-          "window_area_m2": "The glass area of the room's main window. Turns on the solar gain estimate, which the blind and the forecast use. Empty: no solar gain.",
-          "irradiance": "A measured irradiance. It replaces the clear-sky estimate of solar gain. Needs the window area.",
-          "weather": "Gives the forecast an outdoor temperature that changes over the next hours, and stands in when the outdoor sensor stops reporting. Empty: the forecast holds the outdoor temperature constant.",
-          "heatwave_warning": "A binary sensor that is on during a heat warning. It sets the Heatwave sensor and changes no device command."
-        }
-      },
-      "air_quality": {
-        "title": "Air quality and humidity",
-        "description": "Humidity, CO2 and fine dust sensors, and the fans, dehumidifier and humidifier that act on them. Submit empty to skip.",
-        "data": {
-          "humidity": "Outdoor humidity sensor",
-          "room_humidity": "Room humidity sensor",
-          "co2": "CO2 sensor",
-          "pm25": "PM2.5 sensor",
-          "fan": "Room fan switch",
-          "auto_fan": "Set the AC fan speed from the room",
-          "dehumidifier": "Dehumidifier switch",
-          "humidifier": "Humidifier switch",
-          "coil_dry": "Dry the AC coil after cooling",
-          "dry_for_humidity": "Dehumidify with the AC",
-          "house_sealed": "Never run the whole-house fan",
-          "economizer_fan": "Help free cooling with the room fan",
-          "whole_house_fan": "Whole-house fan switch"
-        },
-        "data_description": {
-          "humidity": "Keeps the window opener and the whole-house fan off while outdoor air is more humid than the room. Has no effect without one of them.",
-          "room_humidity": "Adds the humidity target to the thermostat. A dehumidifier, the AC's dry mode and a humidifier act on this reading.",
-          "co2": "The room fan runs above 1000 ppm. Needs a room fan switch.",
-          "pm25": "The room fan runs above 25 µg/m³. Needs a room fan switch.",
-          "fan": "A fan that brings in fresh air. It runs on the CO2 and PM2.5 readings.",
-          "auto_fan": "While the AC cools, sets its fan mode from how far the room is above the target. Needs an AC with fan modes. Default off: the AC keeps the fan mode you set.",
-          "dehumidifier": "On while the room is above the thermostat's humidity target (60 % by default), off 3 points below it. Needs a room humidity sensor.",
-          "humidifier": "On while the room is below 40 % humidity, off at 43 %. Needs a room humidity sensor.",
-          "coil_dry": "Runs the AC in its dry mode for 20 minutes after each cooling run. Needs an AC with a dry mode. Default off.",
-          "dry_for_humidity": "In cool and in the automatic mode, runs the AC's dry mode while the room is above the humidity target and needs no cooling. Needs a room humidity sensor, an AC with a dry mode and no dehumidifier switch. Dry mode makes a lot of water. Default off.",
-          "house_sealed": "Turn on while the house must stay closed, for example for smoke outside. Has no effect without a whole-house fan.",
-          "economizer_fan": "Runs the room fan while outdoor air can cool the room. Needs a room fan switch. Default off.",
-          "whole_house_fan": "Runs when the room is above its cooling target and outdoors is at least 2 °C cooler. The AC stays off while it runs, and takes over when the fan does not cool the room within 30 minutes."
-        }
-      },
-      "devices": {
-        "title": "Devices and power limits",
-        "description": "A second AC, a limit on the power of the whole house, and ACs that share one outdoor unit. Submit empty to skip.",
-        "data": {
-          "climate_2": "Second AC in the room",
-          "power_2": "Second AC power sensor (W)",
-          "dispatch_mode": "Which room device runs first",
-          "whole_house_power": "Whole-house power sensor (W)",
-          "shed_max_w": "House power limit (W)",
-          "shed_loads": "Loads to switch off",
-          "compressor_group": "Compressor group"
-        },
-        "data_description": {
-          "climate_2": "A second AC that runs together with the first one. For ACs the integration should choose between, use Room devices.",
-          "power_2": "The power of the second AC. With it the room model learns each AC's effect. Needs a second AC.",
-          "dispatch_mode": "Applies to Room devices. Fast (default) runs the device with the largest effect first. Economy runs the device with the lowest cost per degree first.",
-          "whole_house_power": "The total power of the house. Used with the power limit below to switch loads off.",
-          "shed_max_w": "Above this total, the loads listed below switch off, first entry first. Needs the whole-house power sensor and the list of loads.",
-          "shed_loads": "One entry per load as entity_id|watts, for example switch.pool_pump|1100. The first entry switches off first. Needs the power limit.",
-          "compressor_group": "A name you choose. Rooms with the same name keep 5 minutes between their AC starts. Use it for indoor units on one outdoor unit. Empty: no group."
-        }
-      },
-      "advanced": {
-        "title": "Advanced",
-        "description": "Turn control on here. Also the lock PIN, the night plan, rooms that help each other and written explanations. Submit empty to keep the room in observe only.",
-        "data": {
-          "control": "Let HVAC Horizon control the room",
-          "lock_pin": "Lock PIN",
-          "night_plan_act": "Let the night plan act",
-          "accuracy_panel": "Show the accuracy panel",
-          "peer_entry": "Peer room",
-          "peer_setpoint_mode": "Peer room lowers its setpoint",
-          "ai_conversation": "Conversation agent for explanations",
-          "ai_budget_per_day": "Explanations per day"
-        },
-        "data_description": {
-          "control": "Off (default): observe only. The room learns and forecasts and sends no commands. On: it sets the AC and drives the heater and the other devices. With control on and the thermostat in its automatic mode, a device starts as soon as the room calls for it.",
-          "lock_pin": "The PIN that the set_lock action asks for to unlock. It guards against changes by accident and is stored as plain text. Leave the box empty to keep the stored PIN.",
-          "night_plan_act": "With a weather entity, cools the room before a hot night and holds the AC off on a cool one. Default off: the night plan is shown on its sensor only.",
-          "accuracy_panel": "Adds a sidebar panel that lists past forecasts against the measured times. One panel serves every room.",
-          "peer_entry": "The title or entry ID of another HVAC Horizon room. When this room is 2 °C warmer than that one, the other room's valve opens. Most homes leave it empty.",
-          "peer_setpoint_mode": "With a peer room: the other room lowers its cooling setpoint by 1 °C in place of opening its valve. Has no effect without a peer room.",
-          "ai_conversation": "A conversation agent that writes a short explanation when the AC changes mode. It receives the room's recent temperatures, modes and actions. Empty (default): no text leaves the integration.",
-          "ai_budget_per_day": "The most calls to the conversation agent in a day. Empty or 0: none. Has no effect without a conversation agent."
-        }
-      },
-      "menu": {
-        "title": "What next",
-        "description": "The room is set up. Finish now to start in observe-only mode, or open a section to add more. Each section can be left empty.",
-        "menu_options": {
-          "finish": "Finish now (observe only unless you turned control on)",
-          "comfort": "Comfort and presets",
-          "schedule": "Schedule blocks",
-          "price": "Price",
-          "heater": "Heater",
-          "occupancy": "Occupancy and windows",
-          "air_quality": "Air quality and humidity",
-          "devices": "Devices and power limits",
-          "fleet": "Room devices",
-          "advanced": "Advanced",
-          "expert": "Expert tuning"
-        }
-      },
-      "expert": {
-        "title": "Expert tuning",
-        "description": "Controller gains, output limits and timing. The defaults suit most rooms, and a relay test sets the PID gains for you. Change a value only to fix a problem you have seen. Submit empty to keep the defaults.",
-        "data": {
-          "heater_kp": "PID proportional gain",
-          "heater_ki": "PID integral gain (per hour)",
-          "heater_kd": "PID derivative time (hours)",
-          "tpi_coef_int": "TPI room coefficient",
-          "tpi_coef_ext": "TPI outdoor coefficient",
-          "tpi_threshold_high": "TPI stop above target while rising (°C)",
-          "tpi_threshold_low": "TPI stop above target while falling (°C)",
-          "max_on_percent": "TPI maximum output (%)",
-          "output_min": "Minimum heater output (%)",
-          "output_max": "Maximum heater output (%)",
-          "output_min_entity": "Minimum heater output from a number entity",
-          "output_max_entity": "Maximum heater output from a number entity",
-          "min_on_min": "Minimum AC on time (not used)",
-          "min_off_min": "Restart delay (minutes)",
-          "stall_window_s": "Seconds before a silent sensor counts as failed",
-          "setpoint_regulation": "Correct the AC setpoint for its own sensor"
-        },
-        "data_description": {
-          "heater_kp": "Heater output in percent per 1 °C below the target. Default 20. Left at the default, a relay test (start_autotune) replaces it. Used with the PID method.",
-          "heater_ki": "How fast the output grows while the room stays below the target. Default 60. Left at the default, a relay test replaces it. Used with the PID method.",
-          "heater_kd": "How strongly a fast rise of the room cuts the output. Default 0.5. Left at the default, a relay test replaces it. Used with the PID method.",
-          "tpi_coef_int": "Share of the heater output per 1 °C between the room and the target. Default 0.6. Used with the TPI method only.",
-          "tpi_coef_ext": "Share of the heater output per 1 °C between outdoors and the target. Default 0.01. Used with the TPI method only.",
-          "tpi_threshold_high": "Stops the heater while the room rises and is this far above the target. Applies only when the falling threshold is set too. Empty or 0: off. TPI method only.",
-          "tpi_threshold_low": "Stops the heater while the room falls and is this far above the target. Applies only when the rising threshold is set too. Empty or 0: off. TPI method only.",
-          "max_on_percent": "Caps the TPI output, 0 to 100. Empty: no cap. TPI method only.",
-          "output_min": "The heater never runs below this share of each 10 minute window while it heats. Default 0. Must not be above the maximum.",
-          "output_max": "The heater never runs above this share of each 10 minute window. Default 100. Lower it for a heater that is too strong for the room.",
-          "output_min_entity": "A number entity whose value replaces the minimum above, so an automation can change it.",
-          "output_max_entity": "A number entity whose value replaces the maximum above, so an automation can change it.",
-          "min_on_min": "Kept for old entries and ignored. A stop is never delayed.",
-          "min_off_min": "After a device stops it waits this long before it starts again, which protects a compressor. 0 to 120. Default 3. 0 turns the delay off.",
-          "stall_window_s": "300 to 3600. Default 900. When every room sensor, or the outdoor sensor with no fresh weather forecast, is silent this long, the devices turn off. Raise it for sensors that report rarely.",
-          "setpoint_regulation": "Default on. Sends the AC a setpoint moved by the gap between the room sensors and the AC's own sensor, so the room reaches the target you set. Turn off to send the plain target."
+        "sections": {
+          "heating_presets": {
+            "name": "Heating preset targets",
+            "description": "Optional heating targets for Eco and Boost presets in rooms that can heat.",
+            "data": {
+              "heat_eco_c": "Eco heating temperature (°C)",
+              "heat_boost_c": "Boost heating temperature (°C)"
+            },
+            "data_description": {
+              "heat_eco_c": "Heating target under the Eco preset and while the room has no motion. Empty: comfort minus 1 °C. Has no effect in a room that cannot heat.",
+              "heat_boost_c": "Heating target under the Boost preset. Empty: comfort plus 1 °C. Has no effect in a room that cannot heat."
+            }
+          },
+          "away_and_holiday": {
+            "name": "Pre-cooling calendar, away delay & holiday mode",
+            "description": "Pre-cool ahead of calendar events, delay away mode after everyone leaves, or switch into extended holiday mode.",
+            "data": {
+              "schedule": "Calendar or schedule for pre-cooling",
+              "away_delay_min": "Delay before empty home counts as away",
+              "vacation": "Holiday mode switch",
+              "vacation_c": "Holiday cooling temperature (°C)"
+            },
+            "data_description": {
+              "schedule": "An entity with a next_event attribute. The room starts cooling early so it reaches target by that event when within 2 hours. Daily preset blocks are set in Daily schedule.",
+              "away_delay_min": "Minutes every presence source must read away before away temperatures apply (default 30). Has no effect without presence sources.",
+              "vacation": "A switch or input boolean turned on while away for days. While on, the room cools above the holiday cooling temperature and heats only to 16 °C.",
+              "vacation_c": "Cooling target while the holiday mode switch is on (default 27 °C). Has no effect without a holiday mode switch."
+            }
+          }
         }
       },
       "schedule": {
-        "title": "Schedule blocks",
-        "description": "A block applies a preset between two times of day. Hours outside every block use comfort. To add a block, set its start, end and preset. To remove blocks, tick them. A block whose end is before its start runs past midnight.",
+        "title": "Daily schedule",
+        "description": "Apply a preset between two times of day; hours outside every block use Comfort. An end time before the start time runs overnight.\n\n{blocks_summary}",
         "data": {
           "remove": "Remove these blocks",
           "start": "New block starts at",
           "end": "New block ends at",
-          "preset": "Preset of the new block",
-          "add_another": "Add another block after this one"
+          "preset": "Preset for new block",
+          "add_another": "Add another block after saving"
         },
         "data_description": {
-          "remove": "Tick the blocks to delete.",
-          "start": "Leave both times empty to add no block.",
-          "end": "An end before the start runs past midnight. A new block must not overlap an existing one.",
-          "preset": "The preset the room uses between the two times. A preset or a temperature you set on the thermostat holds until the next block starts.",
-          "add_another": "Stay on this form after Submit."
+          "remove": "Tick any existing blocks you want to delete.",
+          "start": "Leave both start and end times empty to add no new block.",
+          "end": "An end time earlier than the start time crosses midnight. New blocks must not overlap existing blocks.",
+          "preset": "The preset applied between the start and end times. Manual changes on the thermostat hold until the next block starts.",
+          "add_another": "Return to this screen after saving so you can add another schedule block."
+        }
+      },
+      "weather_solar": {
+        "title": "Weather, sun & blinds",
+        "description": "Connect a weather forecast, heatwave alert, motorised blind and window sunlight estimate to improve forecasts and reduce solar heat gain.{area_hints}",
+        "data": {
+          "weather": "Weather forecast entity",
+          "heatwave_warning": "Heatwave warning sensor",
+          "cover": "Sun-shading blind or shutter"
+        },
+        "data_description": {
+          "weather": "Supplies hourly outdoor temperature forecasts and stands in if the outdoor sensor stops reporting. Empty: forecasts hold outdoor temperature steady.",
+          "heatwave_warning": "A binary sensor that turns on during a heatwave alert. Sets the Heatwave binary sensor and sends no device commands.",
+          "cover": "Closes automatically while sunlight adds more than 0.5 kW through the window and opens again below that. Needs the main window area."
+        },
+        "sections": {
+          "solar_gain": {
+            "name": "Window sunlight & heat estimate",
+            "description": "Estimate solar heat entering the main window for forecasts and automatic sun-shading blinds.",
+            "data": {
+              "window_area_m2": "Main window glass area (m²)",
+              "window_azimuth": "Window compass direction (° from north)",
+              "irradiance": "Window sunlight sensor (W/m²)"
+            },
+            "data_description": {
+              "window_area_m2": "Glass area of the room's main sunlit window. Enables the solar heat gain estimate used by forecasts and blinds. Empty: solar gain off.",
+              "window_azimuth": "Compass bearing the window faces: 0 north, 90 east, 180 south, 270 west (default 180). Used with the window area for solar gain.",
+              "irradiance": "A measured solar irradiance sensor in W/m². Replaces the clear-sky solar estimate when set. Needs the window area."
+            }
+          }
+        }
+      },
+      "occupancy": {
+        "title": "People, motion & windows",
+        "description": "React to who is home, room motion or occupancy, and open windows. Every sensor you add here works independently.{area_hints}",
+        "data": {
+          "presence": "People & presence sources",
+          "motion": "Room motion or occupancy sensor",
+          "motion_away_min": "Minutes idle before room counts unused",
+          "window": "Window or door contact sensor",
+          "window_delay_min": "Grace period for open window (minutes)",
+          "window_actuator": "Motorised window opener"
+        },
+        "data_description": {
+          "presence": "People, device trackers or binary sensors. Anyone home keeps the room active; once all are away past the delay, away temperatures apply and heating drops to 16 °C.",
+          "motion": "Motion, occupancy or presence sensor. Activity marks the room in use; with no activity for the idle timeout below, the room steps back to Eco or Away.",
+          "motion_away_min": "Minutes without motion before the room is treated as unused (1 to 240, default 30). Has no effect without a motion sensor.",
+          "window": "Pauses cooling and heating once the window or door stays open longer than the grace period below.",
+          "window_delay_min": "Minutes a window may remain open before cooling and heating pause (0 to 120, default 10). Has no effect without a window sensor.",
+          "window_actuator": "A cover or switch that opens a window for free cooling when outdoors is at least 2 °C cooler and 24 °C or below. The AC takes over if needed after 30 minutes."
+        }
+      },
+      "air_quality": {
+        "title": "Humidity, air quality & fans",
+        "description": "Manage room humidity, AC dry and fan modes, fresh-air ventilation for CO2 or PM2.5, and dedicated humidity appliances.{area_hints}",
+        "data": {
+          "room_humidity": "Room humidity sensor",
+          "humidity": "Outdoor humidity sensor",
+          "auto_fan": "Adjust AC fan speed automatically",
+          "dry_for_humidity": "Use AC Dry mode for high humidity",
+          "coil_dry": "Dry AC indoor coil after cooling"
+        },
+        "data_description": {
+          "room_humidity": "Adds a humidity target to the room thermostat. Used by dehumidifiers, humidifiers and AC dry mode.",
+          "humidity": "Keeps the window opener and whole-house fan off whenever outdoor air is more humid than indoors. Has no effect without one of them.",
+          "auto_fan": "Adjusts the AC fan speed while cooling based on how far the room is above target. Needs an AC with fan modes. Default off.",
+          "dry_for_humidity": "Runs the AC in dry mode when humid and no cooling is needed. Needs a room humidity sensor, an AC with dry mode and no dehumidifier switch. Default off.",
+          "coil_dry": "Runs the AC in dry mode for 20 minutes after cooling finishes to dry the indoor coil. Needs an AC with a dry mode. Default off."
+        },
+        "sections": {
+          "ventilation_air": {
+            "name": "Fresh air, CO2, dust & fans",
+            "description": "Trigger fresh-air and whole-house fans based on CO2, PM2.5 or cool outdoor air.",
+            "data": {
+              "co2": "CO2 sensor (ppm)",
+              "pm25": "PM2.5 fine dust sensor",
+              "fan": "Fresh-air room fan switch",
+              "economizer_fan": "Assist free cooling with room fan",
+              "whole_house_fan": "Whole-house fan switch",
+              "house_sealed": "Keep house sealed (block house fan)"
+            },
+            "data_description": {
+              "co2": "Runs the room fan when CO2 rises above 1000 ppm. Needs a room fan switch.",
+              "pm25": "Runs the room fan when PM2.5 rises above 25 µg/m³. Needs a room fan switch.",
+              "fan": "A switch for a fresh-air room fan driven by CO2, PM2.5 or free-cooling economiser assist.",
+              "economizer_fan": "Runs the room fan to help draw in cool outdoor air during free cooling. Needs a room fan switch. Default off.",
+              "whole_house_fan": "Runs instead of the AC when outdoors is at least 2 °C cooler than the room. The AC takes over if the fan does not cool the room within 30 minutes.",
+              "house_sealed": "Turn on when the house must stay closed, such as during bushfire smoke outside. Has no effect without a whole-house fan."
+            }
+          },
+          "humidity_appliances": {
+            "name": "Dedicated dehumidifier & humidifier",
+            "description": "Control standalone dehumidifier or humidifier switches from the room humidity sensor.",
+            "data": {
+              "dehumidifier": "Dehumidifier switch",
+              "humidifier": "Humidifier switch"
+            },
+            "data_description": {
+              "dehumidifier": "Turns on above the thermostat's humidity target (60 % default) and off 3 points below it. Needs a room humidity sensor.",
+              "humidifier": "Turns on below 40 % room humidity and off at 43 %. Needs a room humidity sensor."
+            }
+          }
+        }
+      },
+      "heater": {
+        "title": "Heating, valves & tuning",
+        "description": "Configure AC heating, separate heater behaviour, radiator valves, boilers and advanced controller tuning. The heater switch itself is set under Room essentials.",
+        "data": {
+          "ac_heat": "Allow AC to heat the room",
+          "mpc_heat_plan": "Pre-heat AC during cheaper electricity",
+          "heater_power_w": "Heater rated power (W)",
+          "radiators": "Radiators or underfloor heating",
+          "heater_inverted": "Heater switch is inverted",
+          "heater_algorithm": "Heater control method"
+        },
+        "data_description": {
+          "ac_heat": "Allows the AC to warm the room in heat mode. Needs an AC that supports heat mode, and has no effect when a heater switch is set. Default off.",
+          "mpc_heat_plan": "Uses the electricity price forecast to pre-heat with the AC when prices are favourable. Needs AC heat mode, no heater switch and someone home. Default off.",
+          "heater_power_w": "Rated watts of the separate heater from its label. Adds energy and cost estimates to heating forecasts; leave empty for minutes only.",
+          "radiators": "Turn on for radiators or underfloor heating that keep warming the room for ~20 minutes after stopping. Needs a heater switch.",
+          "heater_inverted": "Turn on when switch ON means heater OFF, such as a normally closed relay. Needs a heater switch.",
+          "heater_algorithm": "Smooth PID (default) settles gently near target; TPI uses outdoor temperature to drive up to target. Needs a heater switch."
+        },
+        "sections": {
+          "radiator_boiler": {
+            "name": "Radiator valves & central boiler",
+            "description": "Control smart TRVs or radiator valves and a central boiler call-for-heat switch.",
+            "data": {
+              "valve": "Radiator valve opening (%)",
+              "trv_temperature": "Radiator valve built-in temperature",
+              "boiler": "Central boiler switch"
+            },
+            "data_description": {
+              "valve": "A number entity setting valve or TRV opening in percent. Fully open at 1 °C below the heating target and closed at target.",
+              "trv_temperature": "The valve's own temperature sensor. Compensates when the valve reads warmer than the room (100 points per 1 °C). Needs a radiator valve.",
+              "boiler": "Switch calling the central boiler for heat when outdoors is 5 °C or colder and the room is more than 1 °C below comfort."
+            }
+          },
+          "heater_tuning": {
+            "name": "Advanced heater tuning (PID, TPI & output limits)",
+            "description": "Controller gains and output caps. Defaults suit most rooms, and start_autotune can calibrate PID gains automatically.",
+            "data": {
+              "output_min": "Minimum heater output (%)",
+              "output_max": "Maximum heater output (%)",
+              "output_min_entity": "Dynamic minimum output entity",
+              "output_max_entity": "Dynamic maximum output entity",
+              "heater_kp": "PID proportional gain",
+              "heater_ki": "PID integral gain (per hour)",
+              "heater_kd": "PID derivative time (hours)",
+              "tpi_coef_int": "TPI room coefficient",
+              "tpi_coef_ext": "TPI outdoor coefficient",
+              "tpi_threshold_high": "TPI stop above target rising (°C)",
+              "tpi_threshold_low": "TPI stop above target falling (°C)",
+              "max_on_percent": "TPI maximum output (%)"
+            },
+            "data_description": {
+              "output_min": "Minimum share of each 10-minute cycle while heating (default 0 %). Must not exceed the maximum output.",
+              "output_max": "Maximum share of each 10-minute cycle while heating (default 100 %). Lower this if the heater is oversized for the room.",
+              "output_min_entity": "A number entity whose value overrides the minimum heater output above so automations can adjust it.",
+              "output_max_entity": "A number entity whose value overrides the maximum heater output above so automations can adjust it.",
+              "heater_kp": "Heater output percent per 1 °C below target (default 20). Left at default, start_autotune replaces it. Used with PID.",
+              "heater_ki": "How quickly output builds while the room stays below target (default 60). Left at default, start_autotune replaces it. Used with PID.",
+              "heater_kd": "How strongly a rapid temperature rise cuts output (default 0.5). Left at default, start_autotune replaces it. Used with PID.",
+              "tpi_coef_int": "Heater output share per 1 °C gap between room and target (default 0.6). Used with the TPI method only.",
+              "tpi_coef_ext": "Heater output share per 1 °C gap between outdoors and target (default 0.01). Used with the TPI method only.",
+              "tpi_threshold_high": "Stops heating while rising this far above target. Must be paired with the falling threshold. Empty or 0 disables. TPI method only.",
+              "tpi_threshold_low": "Stops heating while falling this far above target. Must be paired with the rising threshold. Empty or 0 disables. TPI method only.",
+              "max_on_percent": "Caps TPI heater duty cycle from 0 to 100 %. Empty: no cap. TPI method only."
+            }
+          }
+        }
+      },
+      "energy": {
+        "title": "Electricity pricing & power limits",
+        "description": "Connect an electricity price sensor for cost forecasts and price-aware cooling, or set a whole-house power limit to shed heavy loads automatically.",
+        "data": {
+          "price": "Electricity price sensor",
+          "price_cheap": "Cheap price threshold",
+          "price_expensive": "Expensive price threshold",
+          "energy": "AC energy counter (kWh)"
+        },
+        "data_description": {
+          "price": "A sensor showing current electricity price per kWh. Add a forecast attribute for Cost to setpoint forecasts. Empty: no cost or price shift.",
+          "price_cheap": "Price in sensor units (0 to 10, default 0.15). Up to the midpoint with expensive, cooling runs at full target. Must be below the expensive price.",
+          "price_expensive": "Price in sensor units (0 to 10, default 0.40). At or above this price, cooling relaxes by 1 °C. Price never lowers your target.",
+          "energy": "A cumulative kWh energy counter for the AC. Used to derive mean power between readings when the power sensor is unavailable."
+        },
+        "sections": {
+          "power_limits": {
+            "name": "Whole-house power limit & load shedding",
+            "description": "Temporarily switch off lower-priority loads whenever total household power exceeds your chosen limit.",
+            "data": {
+              "whole_house_power": "Whole-house power sensor (W)",
+              "shed_max_w": "House power limit (W)",
+              "shed_loads": "Loads to switch off (entity|watts)"
+            },
+            "data_description": {
+              "whole_house_power": "Total household power draw in watts. Required together with the house power limit below for load shedding.",
+              "shed_max_w": "Maximum total house watts before listed loads are switched off, first entry first. Needs the whole-house power sensor and loads list.",
+              "shed_loads": "One entry per load as entity_id|watts, for example switch.pool_pump|1100. Listed first switches off first. Needs the house power limit."
+            }
+          }
         }
       },
       "fleet": {
-        "title": "Room devices",
-        "description": "Extra coolers and heaters of this room. The integration picks which ones run for the gap to the target. To add a device, give it a name, its kind and its rated power. To remove devices, tick them.",
+        "title": "Extra room coolers & heaters",
+        "description": "Add extra coolers or heaters in this room for multi-unit dispatch, choose dispatch priority, or pair a second AC and shared outdoor compressor.\n\n{fleet_summary}",
         "data": {
-          "remove": "Remove these devices",
-          "device_id": "Name of the new device",
-          "kind": "Kind",
-          "entity_id": "Entity that drives it",
+          "remove": "Remove these units",
+          "dispatch_mode": "Which room unit runs first",
+          "device_id": "Short name for new unit",
+          "kind": "Unit type",
+          "entity_id": "Climate or switch entity",
           "rated_w": "Rated power (W)",
-          "power_sensor": "Power sensor",
-          "rate_k_per_h_per_kw": "Starting rate (°C per hour per kW)",
-          "add_another": "Add another device after this one"
+          "power_sensor": "Power sensor (W)",
+          "rate_k_per_h_per_kw": "Starting rate (°C/h per kW)",
+          "add_another": "Add another unit after saving"
         },
         "data_description": {
-          "remove": "Tick the devices to delete.",
-          "device_id": "A short name of your own, unique in this room. Leave it empty to add no device.",
-          "kind": "Cool for an AC or cooler, heat for a heater.",
-          "entity_id": "A climate entity, or a switch for a heater. A cooler needs a climate entity. Empty: the device is counted in the choice and nothing is sent to it.",
-          "rated_w": "Required. The watts the device draws while it runs, from its label.",
-          "power_sensor": "A sensor in watts for this device. Its reading replaces the rated power while the device runs.",
-          "rate_k_per_h_per_kw": "How fast the device changes the room for each kW it draws. A typical room AC is 3 to 6. The value is replaced by a learned one after the device has run alone for 30 minutes. A device with no rate is never chosen.",
-          "add_another": "Stay on this form after Submit."
+          "remove": "Tick any existing extra units you want to remove from this room.",
+          "dispatch_mode": "Controls dispatch priority across extra room units. Fastest runs the strongest unit first; Economy runs the lowest cost per degree first.",
+          "device_id": "A short, unique name for this extra unit in the room. Leave blank if you are not adding a unit.",
+          "kind": "Choose Air conditioner or cooler for cooling units, or Heater for heating units.",
+          "entity_id": "A climate entity, or a switch for a heater. Coolers require a climate entity. Empty: modelled only, no commands sent.",
+          "rated_w": "Required when adding a unit. Watts the unit draws while running, taken from its specification label.",
+          "power_sensor": "Optional live power sensor in watts for this unit. Overrides rated power while running.",
+          "rate_k_per_h_per_kw": "Initial temperature change per hour per kW drawn (typical AC is 3 to 6). Replaced by a learned value after 30 minutes of solo running.",
+          "add_another": "Stay on this form after saving so you can add another extra unit."
+        },
+        "sections": {
+          "paired_units": {
+            "name": "Second paired AC & shared outdoor compressor",
+            "description": "Pair a second AC that always runs together with the first, or stagger starts for indoor units sharing one outdoor compressor.",
+            "data": {
+              "climate_2": "Second paired AC in this room",
+              "power_2": "Second AC power sensor (W)",
+              "compressor_group": "Shared outdoor compressor group"
+            },
+            "data_description": {
+              "climate_2": "A second AC that runs alongside the primary AC. To let HVAC Horizon choose between units, add them above instead.",
+              "power_2": "Live power sensor in watts for the second AC so the model learns each unit's effect separately. Needs a second AC.",
+              "compressor_group": "A shared group name you choose. Rooms in the same group stagger AC starts by 5 minutes to protect a shared outdoor unit."
+            }
+          }
         }
       }
     },
     "abort": {
       "already_configured": "This device is already set up.",
-      "reconfigure_successful": "Room updated. Stored samples are kept. Change the other settings with Configure."
+      "reconfigure_successful": "Room essentials updated. Stored learning samples are kept. Use Configure for tuning and options."
     },
     "error": {
-      "need_device": "Pick an air conditioner or a heater switch. A room needs one of them.",
+      "need_device": "Pick an air conditioner or a heater switch. A room needs at least one of them.",
       "need_power": "Pick the AC's power sensor, or enter its rated power in watts.",
-      "invalid_fleet": "Room devices are invalid: {fleet_problem}",
+      "invalid_fleet": "Room units are invalid: {fleet_problem}",
       "invalid_price": "Enter a price as a number from 0 to 10.",
       "price_order": "The cheap price threshold must be below the expensive price threshold.",
-      "schedule_needs_both": "Set both the start and the end of the new block.",
-      "schedule_same_time": "The start and the end of a block must differ.",
-      "schedule_overlap": "The new block overlaps the block {block}. Remove that block first, or change the times.",
+      "schedule_needs_both": "Set both the start and the end time of the new block.",
+      "schedule_same_time": "The start and end times of a schedule block must differ.",
+      "schedule_overlap": "The new block overlaps {block}. Remove that block first or choose different times.",
       "output_order": "The minimum heater output must not be above the maximum.",
-      "tpi_threshold_pair": "Set both TPI thresholds, or leave both empty. One alone has no effect.",
-      "own_thermostat": "This is a room thermostat of HVAC Horizon. Pick the climate entity of the AC itself."
+      "tpi_threshold_pair": "Set both TPI thresholds, or leave both empty. One threshold alone has no effect.",
+      "own_thermostat": "This is an HVAC Horizon room thermostat. Pick the climate entity of the AC itself."
     }
   },
   "selector": {
     "heater_algorithm": {
       "options": {
-        "pid": "PID (default)",
-        "tpi": "TPI duty cycle"
+        "pid": "Smooth PID (recommended)",
+        "tpi": "Timed duty cycle (TPI)"
+      }
+    },
+    "dispatch_mode": {
+      "options": {
+        "fast": "Fastest cooling or heating first",
+        "economy": "Lowest cost per degree first"
+      }
+    },
+    "schedule_preset": {
+      "options": {
+        "comfort": "Comfort",
+        "eco": "Eco",
+        "boost": "Boost",
+        "away": "Away"
+      }
+    },
+    "device_kind": {
+      "options": {
+        "cool": "Air conditioner or cooler",
+        "heat": "Heater"
       }
     }
   },
@@ -764,300 +902,393 @@
     "step": {
       "init": {
         "title": "Configure HVAC Horizon",
-        "description": "Open a section to change it, then choose Save and close. The room reloads with the new settings and keeps its stored samples. A field you clear in a section is removed. The room's devices and sensors are under Reconfigure.",
+        "description": "Choose a category to edit, then select Save and close to reload the room while keeping stored samples. Clearing a field removes it. Change core room devices under Reconfigure.\n\n{summary}",
         "menu_options": {
           "finish": "Save and close",
-          "comfort": "Comfort and presets",
-          "schedule": "Schedule blocks",
-          "price": "Price",
-          "heater": "Heater",
-          "occupancy": "Occupancy and windows",
-          "air_quality": "Air quality and humidity",
-          "devices": "Devices and power limits",
-          "fleet": "Room devices",
-          "advanced": "Advanced",
-          "expert": "Expert tuning"
+          "control": "Control, safety & smart features",
+          "comfort": "Temperatures & presets",
+          "schedule": "Daily schedule",
+          "weather_solar": "Weather, sun & blinds",
+          "occupancy": "People, motion & windows",
+          "air_quality": "Humidity, air quality & fans",
+          "heater": "Heating, valves & tuning",
+          "energy": "Electricity pricing & power limits",
+          "fleet": "Extra room coolers & heaters"
+        }
+      },
+      "control": {
+        "title": "Control, safety & smart features",
+        "description": "Turn active room control on or off here, and configure safety locks, compressor protection, linked rooms and AI notes. Leave control off to stay in observe-only mode.",
+        "data": {
+          "control": "Let HVAC Horizon control this room",
+          "night_plan_act": "Act on overnight weather plan",
+          "accuracy_panel": "Show Accuracy & Intelligence sidebar"
+        },
+        "data_description": {
+          "control": "Off (default): observe only — the room learns and forecasts without sending commands. On: HVAC Horizon drives the AC, heater and connected devices automatically.",
+          "night_plan_act": "With a weather forecast, pre-cools before a hot night and holds the AC off on a cool night. Default off: the night plan is shown on its sensor only.",
+          "accuracy_panel": "Adds a sidebar panel showing room intelligence and past forecast accuracy across all HVAC Horizon rooms. Default off."
+        },
+        "sections": {
+          "safety_timing": {
+            "name": "Safety lock, restart delay & sensor checks",
+            "description": "Protect your compressor, guard against stalled sensors, and compensate for built-in AC thermostat bias.",
+            "data": {
+              "lock_pin": "Lock PIN",
+              "min_off_min": "Compressor restart delay (minutes)",
+              "stall_window_s": "Silent sensor timeout (seconds)",
+              "setpoint_regulation": "Compensate for AC built-in sensor",
+              "min_on_min": "Legacy minimum on-time (unused)"
+            },
+            "data_description": {
+              "lock_pin": "PIN required by the set_lock action to unlock control. Stored as plain text to guard against accidental changes. Leave blank to keep the stored PIN.",
+              "min_off_min": "Wait time after stopping before a device can start again, protecting the compressor. 0 to 120 minutes, default 3. Enter 0 to disable.",
+              "stall_window_s": "300 to 3600 seconds, default 900. Devices turn off if every room sensor, or the outdoor sensor with no fresh weather forecast, stops reporting for this long.",
+              "setpoint_regulation": "Default on. Adjusts the setpoint sent to the AC for the offset between the room sensors and the AC's own sensor so the room reaches your target.",
+              "min_on_min": "Kept for older configurations and ignored. Stopping a device is never delayed."
+            }
+          },
+          "peer_and_ai": {
+            "name": "Linked neighbouring room & AI notes",
+            "description": "Let a neighbouring HVAC Horizon room lend extra cooling, or generate short written explanations with a conversation agent.",
+            "data": {
+              "peer_entry": "Linked neighbouring room",
+              "peer_setpoint_mode": "Cool linked room instead of valve",
+              "ai_conversation": "Conversation agent for explanations",
+              "ai_budget_per_day": "Explanations per day"
+            },
+            "data_description": {
+              "peer_entry": "Another HVAC Horizon room in your home. When this room is 2 °C warmer than that linked room, the peer room opens its valve to assist. Most homes leave this empty.",
+              "peer_setpoint_mode": "Lowers the linked peer room's cooling setpoint by 1 °C instead of opening its valve. Has no effect without a linked peer room.",
+              "ai_conversation": "A Home Assistant conversation agent that writes a short note when the AC changes mode using recent room data. Empty (default): nothing leaves the integration.",
+              "ai_budget_per_day": "Maximum calls to the conversation agent per day. Empty or 0 disables calls. Has no effect without a conversation agent."
+            }
+          }
         }
       },
       "comfort": {
-        "title": "Comfort and presets",
-        "description": "The temperature of each preset, and what happens while you are away. Every field has a default, so you can submit this empty.",
+        "title": "Temperatures & presets",
+        "description": "Set the target temperature for each preset and adjust how the room behaves when away or on holiday. Every field has a sensible default.",
         "data": {
           "comfort_c": "Comfort temperature (°C)",
           "eco_c": "Eco temperature (°C)",
           "boost_c": "Boost temperature (°C)",
           "away_c": "Away temperature (°C)",
-          "heat_eco_c": "Eco heating temperature (°C)",
-          "heat_boost_c": "Boost heating temperature (°C)",
-          "comfort_energy_weight": "Comfort or savings (0 to 1)",
-          "schedule": "Calendar or schedule for pre-cooling",
-          "vacation": "Vacation switch",
-          "vacation_c": "Vacation temperature (°C)",
-          "away_delay_min": "Minutes before an empty house counts as away"
+          "comfort_energy_weight": "Comfort vs savings balance (0–1)"
         },
         "data_description": {
-          "comfort_c": "The normal target of the room, 16 to 30 °C. Default 24. Setting a temperature on the thermostat replaces it.",
-          "eco_c": "The room cools above this under the eco preset and while nobody is home. Empty: eco uses the comfort temperature and an empty house uses the away temperature.",
-          "boost_c": "The room cools above this under the boost preset. Default 23.",
-          "away_c": "The room cools above this under the away preset and while nobody is home, when no eco temperature is set. Default 27.",
-          "heat_eco_c": "The room heats to this under the eco preset and while the room has no motion. Empty: comfort minus 1. Has no effect in a room that cannot heat.",
-          "heat_boost_c": "The room heats to this under the boost preset. Empty: comfort plus 1. Has no effect in a room that cannot heat.",
-          "comfort_energy_weight": "Moves the cooling target from the comfort temperature (0) toward the eco temperature (1). Needs an eco temperature. Empty or 0: off. Most rooms leave it empty.",
-          "schedule": "An entity with a next_event attribute. The room starts cooling early so it is at its target by that time, when the event is within 2 hours. Presets by time of day are set in Schedule blocks, not here.",
-          "vacation": "A switch or helper you turn on while you are away for days. While it is on the room cools above the vacation temperature and heats to 16 °C.",
-          "vacation_c": "The room cools above this while the vacation switch is on. Default 27. Has no effect without a vacation switch.",
-          "away_delay_min": "How long every presence source must read away before the away temperatures apply. Default 30. Has no effect without presence sources."
+          "comfort_c": "The normal target temperature of the room, 16 to 30 °C (default 24). Changing the temperature directly on the thermostat updates it.",
+          "eco_c": "Cooling target under the Eco preset and while the room is idle. Empty: Eco uses the comfort temperature and an empty home uses the away temperature.",
+          "boost_c": "Cooling target under the Boost preset (default 23 °C).",
+          "away_c": "Cooling target under the Away preset and when everyone is away with no eco temperature set (default 27 °C).",
+          "comfort_energy_weight": "Blends the cooling target from the comfort temperature (0) toward the eco temperature (1). Needs an eco temperature. Empty or 0 turns blending off."
+        },
+        "sections": {
+          "heating_presets": {
+            "name": "Heating preset targets",
+            "description": "Optional heating targets for Eco and Boost presets in rooms that can heat.",
+            "data": {
+              "heat_eco_c": "Eco heating temperature (°C)",
+              "heat_boost_c": "Boost heating temperature (°C)"
+            },
+            "data_description": {
+              "heat_eco_c": "Heating target under the Eco preset and while the room has no motion. Empty: comfort minus 1 °C. Has no effect in a room that cannot heat.",
+              "heat_boost_c": "Heating target under the Boost preset. Empty: comfort plus 1 °C. Has no effect in a room that cannot heat."
+            }
+          },
+          "away_and_holiday": {
+            "name": "Pre-cooling calendar, away delay & holiday mode",
+            "description": "Pre-cool ahead of calendar events, delay away mode after everyone leaves, or switch into extended holiday mode.",
+            "data": {
+              "schedule": "Calendar or schedule for pre-cooling",
+              "away_delay_min": "Delay before empty home counts as away",
+              "vacation": "Holiday mode switch",
+              "vacation_c": "Holiday cooling temperature (°C)"
+            },
+            "data_description": {
+              "schedule": "An entity with a next_event attribute. The room starts cooling early so it reaches target by that event when within 2 hours. Daily preset blocks are set in Daily schedule.",
+              "away_delay_min": "Minutes every presence source must read away before away temperatures apply (default 30). Has no effect without presence sources.",
+              "vacation": "A switch or input boolean turned on while away for days. While on, the room cools above the holiday cooling temperature and heats only to 16 °C.",
+              "vacation_c": "Cooling target while the holiday mode switch is on (default 27 °C). Has no effect without a holiday mode switch."
+            }
+          }
         }
       },
       "schedule": {
-        "title": "Schedule blocks",
-        "description": "A block applies a preset between two times of day. Hours outside every block use comfort. To add a block, set its start, end and preset. To remove blocks, tick them. A block whose end is before its start runs past midnight.",
+        "title": "Daily schedule",
+        "description": "Apply a preset between two times of day; hours outside every block use Comfort. An end time before the start time runs overnight.\n\n{blocks_summary}",
         "data": {
           "remove": "Remove these blocks",
           "start": "New block starts at",
           "end": "New block ends at",
-          "preset": "Preset of the new block",
-          "add_another": "Add another block after this one"
+          "preset": "Preset for new block",
+          "add_another": "Add another block after saving"
         },
         "data_description": {
-          "remove": "Tick the blocks to delete.",
-          "start": "Leave both times empty to add no block.",
-          "end": "An end before the start runs past midnight. A new block must not overlap an existing one.",
-          "preset": "The preset the room uses between the two times. A preset or a temperature you set on the thermostat holds until the next block starts.",
-          "add_another": "Stay on this form after Submit."
+          "remove": "Tick any existing blocks you want to delete.",
+          "start": "Leave both start and end times empty to add no new block.",
+          "end": "An end time earlier than the start time crosses midnight. New blocks must not overlap existing blocks.",
+          "preset": "The preset applied between the start and end times. Manual changes on the thermostat hold until the next block starts.",
+          "add_another": "Return to this screen after saving so you can add another schedule block."
         }
       },
-      "price": {
-        "title": "Price",
-        "description": "An electricity price lets the forecast show a cost and lets the room cool a little less while the price is high. Submit empty to skip.",
+      "weather_solar": {
+        "title": "Weather, sun & blinds",
+        "description": "Connect a weather forecast, heatwave alert, motorised blind and window sunlight estimate to improve forecasts and reduce solar heat gain.{area_hints}",
         "data": {
-          "price": "Electricity price sensor",
-          "price_cheap": "Cheap price",
-          "price_expensive": "Expensive price",
-          "energy": "AC energy counter (kWh)"
+          "weather": "Weather forecast entity",
+          "heatwave_warning": "Heatwave warning sensor",
+          "cover": "Sun-shading blind or shutter"
         },
         "data_description": {
-          "price": "A sensor whose state is the current price per kWh. For the Cost to setpoint sensor it also needs a forecast attribute: a list of time and value pairs. Empty: no cost and no price shift.",
-          "price_cheap": "In the unit of the price sensor, 0 to 10. Default 0.15. Up to the midpoint of this and the expensive price the room cools above your target as usual. Must be below the expensive price.",
-          "price_expensive": "In the unit of the price sensor, 0 to 10. Default 0.40. At or above this price the room cools above your target plus 1 °C. A price never lowers your target.",
-          "energy": "A cumulative energy counter of the AC. Used for the mean power between readings when the power sensor gives none. Most rooms leave it empty."
-        }
-      },
-      "heater": {
-        "title": "Heater",
-        "description": "How the heater behaves, and other heat sources: a radiator valve, a boiler, or the AC's heat mode. The heater switch itself is in the Room step. Submit empty to skip.",
-        "data": {
-          "heater_inverted": "Heater switch is inverted",
-          "radiators": "Heater stays warm after it stops",
-          "heater_algorithm": "Heater control method",
-          "heater_power_w": "Heater power (W)",
-          "valve": "Radiator valve opening",
-          "trv_temperature": "Radiator valve's own temperature sensor",
-          "boiler": "Boiler switch",
-          "ac_heat": "Heat with the AC",
-          "mpc_heat_plan": "Plan AC heating by price"
+          "weather": "Supplies hourly outdoor temperature forecasts and stands in if the outdoor sensor stops reporting. Empty: forecasts hold outdoor temperature steady.",
+          "heatwave_warning": "A binary sensor that turns on during a heatwave alert. Sets the Heatwave binary sensor and sends no device commands.",
+          "cover": "Closes automatically while sunlight adds more than 0.5 kW through the window and opens again below that. Needs the main window area."
         },
-        "data_description": {
-          "heater_inverted": "Turn on when the switch being on means the heater is off, as with a normally closed relay. Needs a heater switch.",
-          "radiators": "Turn on for radiators or underfloor heating. The heater then stops a little early, because it keeps warming the room for about 20 minutes. Needs a heater switch.",
-          "heater_algorithm": "PID (default) settles up to 0.5 °C below the heating target. TPI heats up to the target and uses the outdoor temperature. Needs a heater switch. Leave PID unless the room overshoots or stays short.",
-          "heater_power_w": "The watts of the heater on the heater switch, from its label. Gives the heating forecast its energy and cost. Empty: the heating forecast has minutes only.",
-          "valve": "A number entity that sets a valve or TRV opening in percent. It is fully open 1 °C below the heating target and closed at the target.",
-          "trv_temperature": "Needs a radiator valve. When the valve's own sensor reads warmer than the room, the valve opens further to make up for it: 100 points per 1 °C, between 0 and 100 %.",
-          "boiler": "A switch that calls the boiler for heat. It is on when outdoors is 5 °C or colder and the room is more than 1 °C below the comfort temperature.",
-          "ac_heat": "Lets the AC heat the room in its heat mode. Needs an AC that has a heat mode, and has no effect when a heater switch is set. Default off.",
-          "mpc_heat_plan": "With AC heating and a price forecast, heats when the price plan says to. Needs an AC with a heat mode, no heater switch and someone home. Default off. Most rooms leave it off."
+        "sections": {
+          "solar_gain": {
+            "name": "Window sunlight & heat estimate",
+            "description": "Estimate solar heat entering the main window for forecasts and automatic sun-shading blinds.",
+            "data": {
+              "window_area_m2": "Main window glass area (m²)",
+              "window_azimuth": "Window compass direction (° from north)",
+              "irradiance": "Window sunlight sensor (W/m²)"
+            },
+            "data_description": {
+              "window_area_m2": "Glass area of the room's main sunlit window. Enables the solar heat gain estimate used by forecasts and blinds. Empty: solar gain off.",
+              "window_azimuth": "Compass bearing the window faces: 0 north, 90 east, 180 south, 270 west (default 180). Used with the window area for solar gain.",
+              "irradiance": "A measured solar irradiance sensor in W/m². Replaces the clear-sky solar estimate when set. Needs the window area."
+            }
+          }
         }
       },
       "occupancy": {
-        "title": "Occupancy and windows",
-        "description": "Who is home, open windows, blinds, the sun on the window and the weather forecast. Each device you add here works on its own. Submit empty to skip.",
+        "title": "People, motion & windows",
+        "description": "React to who is home, room motion or occupancy, and open windows. Every sensor you add here works independently.{area_hints}",
         "data": {
-          "presence": "Presence sources",
-          "motion": "Motion sensor in the room",
-          "motion_away_min": "Minutes without motion before the room is unused",
-          "window": "Window or door sensor",
-          "window_delay_min": "Minutes a window may stay open",
-          "window_actuator": "Window opener",
-          "cover": "Blind or cover",
-          "window_azimuth": "Window direction (degrees from north)",
-          "window_area_m2": "Window area (m²)",
-          "irradiance": "Sun sensor on the window (W/m²)",
-          "weather": "Weather entity",
-          "heatwave_warning": "Heatwave warning sensor"
+          "presence": "People & presence sources",
+          "motion": "Room motion or occupancy sensor",
+          "motion_away_min": "Minutes idle before room counts unused",
+          "window": "Window or door contact sensor",
+          "window_delay_min": "Grace period for open window (minutes)",
+          "window_actuator": "Motorised window opener"
         },
         "data_description": {
-          "presence": "People, device trackers or sensors. Anyone home means home. When all read away for the away delay, the room uses the away temperatures and heats to 16 °C.",
-          "motion": "Motion means the room is in use, whatever the presence sources say. With no motion for the time below, the room cools above the eco or away temperature.",
-          "motion_away_min": "Default 30, minimum 1. Has no effect without a motion sensor.",
-          "window": "While the window has been open longer than the delay below, cooling and heating pause.",
-          "window_delay_min": "0 to 120. Default 10. Has no effect without a window sensor.",
-          "window_actuator": "A cover or switch that opens a window. The room cools with outdoor air first when outdoors is at least 2 °C cooler and at or below 24 °C. The AC takes over when that does not cool the room within 30 minutes.",
-          "cover": "Closes while the sun adds more than 0.5 kW through the window and opens again below that. Needs the window area.",
-          "window_azimuth": "0 is north, 90 east, 180 south, 270 west. Default 180. Used for solar gain, with the window area.",
-          "window_area_m2": "The glass area of the room's main window. Turns on the solar gain estimate, which the blind and the forecast use. Empty: no solar gain.",
-          "irradiance": "A measured irradiance. It replaces the clear-sky estimate of solar gain. Needs the window area.",
-          "weather": "Gives the forecast an outdoor temperature that changes over the next hours, and stands in when the outdoor sensor stops reporting. Empty: the forecast holds the outdoor temperature constant.",
-          "heatwave_warning": "A binary sensor that is on during a heat warning. It sets the Heatwave sensor and changes no device command."
+          "presence": "People, device trackers or binary sensors. Anyone home keeps the room active; once all are away past the delay, away temperatures apply and heating drops to 16 °C.",
+          "motion": "Motion, occupancy or presence sensor. Activity marks the room in use; with no activity for the idle timeout below, the room steps back to Eco or Away.",
+          "motion_away_min": "Minutes without motion before the room is treated as unused (1 to 240, default 30). Has no effect without a motion sensor.",
+          "window": "Pauses cooling and heating once the window or door stays open longer than the grace period below.",
+          "window_delay_min": "Minutes a window may remain open before cooling and heating pause (0 to 120, default 10). Has no effect without a window sensor.",
+          "window_actuator": "A cover or switch that opens a window for free cooling when outdoors is at least 2 °C cooler and 24 °C or below. The AC takes over if needed after 30 minutes."
         }
       },
       "air_quality": {
-        "title": "Air quality and humidity",
-        "description": "Humidity, CO2 and fine dust sensors, and the fans, dehumidifier and humidifier that act on them. Submit empty to skip.",
+        "title": "Humidity, air quality & fans",
+        "description": "Manage room humidity, AC dry and fan modes, fresh-air ventilation for CO2 or PM2.5, and dedicated humidity appliances.{area_hints}",
         "data": {
-          "humidity": "Outdoor humidity sensor",
           "room_humidity": "Room humidity sensor",
-          "co2": "CO2 sensor",
-          "pm25": "PM2.5 sensor",
-          "fan": "Room fan switch",
-          "auto_fan": "Set the AC fan speed from the room",
-          "dehumidifier": "Dehumidifier switch",
-          "humidifier": "Humidifier switch",
-          "coil_dry": "Dry the AC coil after cooling",
-          "dry_for_humidity": "Dehumidify with the AC",
-          "house_sealed": "Never run the whole-house fan",
-          "economizer_fan": "Help free cooling with the room fan",
-          "whole_house_fan": "Whole-house fan switch"
+          "humidity": "Outdoor humidity sensor",
+          "auto_fan": "Adjust AC fan speed automatically",
+          "dry_for_humidity": "Use AC Dry mode for high humidity",
+          "coil_dry": "Dry AC indoor coil after cooling"
         },
         "data_description": {
-          "humidity": "Keeps the window opener and the whole-house fan off while outdoor air is more humid than the room. Has no effect without one of them.",
-          "room_humidity": "Adds the humidity target to the thermostat. A dehumidifier, the AC's dry mode and a humidifier act on this reading.",
-          "co2": "The room fan runs above 1000 ppm. Needs a room fan switch.",
-          "pm25": "The room fan runs above 25 µg/m³. Needs a room fan switch.",
-          "fan": "A fan that brings in fresh air. It runs on the CO2 and PM2.5 readings.",
-          "auto_fan": "While the AC cools, sets its fan mode from how far the room is above the target. Needs an AC with fan modes. Default off: the AC keeps the fan mode you set.",
-          "dehumidifier": "On while the room is above the thermostat's humidity target (60 % by default), off 3 points below it. Needs a room humidity sensor.",
-          "humidifier": "On while the room is below 40 % humidity, off at 43 %. Needs a room humidity sensor.",
-          "coil_dry": "Runs the AC in its dry mode for 20 minutes after each cooling run. Needs an AC with a dry mode. Default off.",
-          "dry_for_humidity": "In cool and in the automatic mode, runs the AC's dry mode while the room is above the humidity target and needs no cooling. Needs a room humidity sensor, an AC with a dry mode and no dehumidifier switch. Dry mode makes a lot of water. Default off.",
-          "house_sealed": "Turn on while the house must stay closed, for example for smoke outside. Has no effect without a whole-house fan.",
-          "economizer_fan": "Runs the room fan while outdoor air can cool the room. Needs a room fan switch. Default off.",
-          "whole_house_fan": "Runs when the room is above its cooling target and outdoors is at least 2 °C cooler. The AC stays off while it runs, and takes over when the fan does not cool the room within 30 minutes."
+          "room_humidity": "Adds a humidity target to the room thermostat. Used by dehumidifiers, humidifiers and AC dry mode.",
+          "humidity": "Keeps the window opener and whole-house fan off whenever outdoor air is more humid than indoors. Has no effect without one of them.",
+          "auto_fan": "Adjusts the AC fan speed while cooling based on how far the room is above target. Needs an AC with fan modes. Default off.",
+          "dry_for_humidity": "Runs the AC in dry mode when humid and no cooling is needed. Needs a room humidity sensor, an AC with dry mode and no dehumidifier switch. Default off.",
+          "coil_dry": "Runs the AC in dry mode for 20 minutes after cooling finishes to dry the indoor coil. Needs an AC with a dry mode. Default off."
+        },
+        "sections": {
+          "ventilation_air": {
+            "name": "Fresh air, CO2, dust & fans",
+            "description": "Trigger fresh-air and whole-house fans based on CO2, PM2.5 or cool outdoor air.",
+            "data": {
+              "co2": "CO2 sensor (ppm)",
+              "pm25": "PM2.5 fine dust sensor",
+              "fan": "Fresh-air room fan switch",
+              "economizer_fan": "Assist free cooling with room fan",
+              "whole_house_fan": "Whole-house fan switch",
+              "house_sealed": "Keep house sealed (block house fan)"
+            },
+            "data_description": {
+              "co2": "Runs the room fan when CO2 rises above 1000 ppm. Needs a room fan switch.",
+              "pm25": "Runs the room fan when PM2.5 rises above 25 µg/m³. Needs a room fan switch.",
+              "fan": "A switch for a fresh-air room fan driven by CO2, PM2.5 or free-cooling economiser assist.",
+              "economizer_fan": "Runs the room fan to help draw in cool outdoor air during free cooling. Needs a room fan switch. Default off.",
+              "whole_house_fan": "Runs instead of the AC when outdoors is at least 2 °C cooler than the room. The AC takes over if the fan does not cool the room within 30 minutes.",
+              "house_sealed": "Turn on when the house must stay closed, such as during bushfire smoke outside. Has no effect without a whole-house fan."
+            }
+          },
+          "humidity_appliances": {
+            "name": "Dedicated dehumidifier & humidifier",
+            "description": "Control standalone dehumidifier or humidifier switches from the room humidity sensor.",
+            "data": {
+              "dehumidifier": "Dehumidifier switch",
+              "humidifier": "Humidifier switch"
+            },
+            "data_description": {
+              "dehumidifier": "Turns on above the thermostat's humidity target (60 % default) and off 3 points below it. Needs a room humidity sensor.",
+              "humidifier": "Turns on below 40 % room humidity and off at 43 %. Needs a room humidity sensor."
+            }
+          }
         }
       },
-      "devices": {
-        "title": "Devices and power limits",
-        "description": "A second AC, a limit on the power of the whole house, and ACs that share one outdoor unit. Submit empty to skip.",
+      "heater": {
+        "title": "Heating, valves & tuning",
+        "description": "Configure AC heating, separate heater behaviour, radiator valves, boilers and advanced controller tuning. The heater switch itself is set under Room essentials.",
         "data": {
-          "climate_2": "Second AC in the room",
-          "power_2": "Second AC power sensor (W)",
-          "dispatch_mode": "Which room device runs first",
-          "whole_house_power": "Whole-house power sensor (W)",
-          "shed_max_w": "House power limit (W)",
-          "shed_loads": "Loads to switch off",
-          "compressor_group": "Compressor group"
+          "ac_heat": "Allow AC to heat the room",
+          "mpc_heat_plan": "Pre-heat AC during cheaper electricity",
+          "heater_power_w": "Heater rated power (W)",
+          "radiators": "Radiators or underfloor heating",
+          "heater_inverted": "Heater switch is inverted",
+          "heater_algorithm": "Heater control method"
         },
         "data_description": {
-          "climate_2": "A second AC that runs together with the first one. For ACs the integration should choose between, use Room devices.",
-          "power_2": "The power of the second AC. With it the room model learns each AC's effect. Needs a second AC.",
-          "dispatch_mode": "Applies to Room devices. Fast (default) runs the device with the largest effect first. Economy runs the device with the lowest cost per degree first.",
-          "whole_house_power": "The total power of the house. Used with the power limit below to switch loads off.",
-          "shed_max_w": "Above this total, the loads listed below switch off, first entry first. Needs the whole-house power sensor and the list of loads.",
-          "shed_loads": "One entry per load as entity_id|watts, for example switch.pool_pump|1100. The first entry switches off first. Needs the power limit.",
-          "compressor_group": "A name you choose. Rooms with the same name keep 5 minutes between their AC starts. Use it for indoor units on one outdoor unit. Empty: no group."
+          "ac_heat": "Allows the AC to warm the room in heat mode. Needs an AC that supports heat mode, and has no effect when a heater switch is set. Default off.",
+          "mpc_heat_plan": "Uses the electricity price forecast to pre-heat with the AC when prices are favourable. Needs AC heat mode, no heater switch and someone home. Default off.",
+          "heater_power_w": "Rated watts of the separate heater from its label. Adds energy and cost estimates to heating forecasts; leave empty for minutes only.",
+          "radiators": "Turn on for radiators or underfloor heating that keep warming the room for ~20 minutes after stopping. Needs a heater switch.",
+          "heater_inverted": "Turn on when switch ON means heater OFF, such as a normally closed relay. Needs a heater switch.",
+          "heater_algorithm": "Smooth PID (default) settles gently near target; TPI uses outdoor temperature to drive up to target. Needs a heater switch."
+        },
+        "sections": {
+          "radiator_boiler": {
+            "name": "Radiator valves & central boiler",
+            "description": "Control smart TRVs or radiator valves and a central boiler call-for-heat switch.",
+            "data": {
+              "valve": "Radiator valve opening (%)",
+              "trv_temperature": "Radiator valve built-in temperature",
+              "boiler": "Central boiler switch"
+            },
+            "data_description": {
+              "valve": "A number entity setting valve or TRV opening in percent. Fully open at 1 °C below the heating target and closed at target.",
+              "trv_temperature": "The valve's own temperature sensor. Compensates when the valve reads warmer than the room (100 points per 1 °C). Needs a radiator valve.",
+              "boiler": "Switch calling the central boiler for heat when outdoors is 5 °C or colder and the room is more than 1 °C below comfort."
+            }
+          },
+          "heater_tuning": {
+            "name": "Advanced heater tuning (PID, TPI & output limits)",
+            "description": "Controller gains and output caps. Defaults suit most rooms, and start_autotune can calibrate PID gains automatically.",
+            "data": {
+              "output_min": "Minimum heater output (%)",
+              "output_max": "Maximum heater output (%)",
+              "output_min_entity": "Dynamic minimum output entity",
+              "output_max_entity": "Dynamic maximum output entity",
+              "heater_kp": "PID proportional gain",
+              "heater_ki": "PID integral gain (per hour)",
+              "heater_kd": "PID derivative time (hours)",
+              "tpi_coef_int": "TPI room coefficient",
+              "tpi_coef_ext": "TPI outdoor coefficient",
+              "tpi_threshold_high": "TPI stop above target rising (°C)",
+              "tpi_threshold_low": "TPI stop above target falling (°C)",
+              "max_on_percent": "TPI maximum output (%)"
+            },
+            "data_description": {
+              "output_min": "Minimum share of each 10-minute cycle while heating (default 0 %). Must not exceed the maximum output.",
+              "output_max": "Maximum share of each 10-minute cycle while heating (default 100 %). Lower this if the heater is oversized for the room.",
+              "output_min_entity": "A number entity whose value overrides the minimum heater output above so automations can adjust it.",
+              "output_max_entity": "A number entity whose value overrides the maximum heater output above so automations can adjust it.",
+              "heater_kp": "Heater output percent per 1 °C below target (default 20). Left at default, start_autotune replaces it. Used with PID.",
+              "heater_ki": "How quickly output builds while the room stays below target (default 60). Left at default, start_autotune replaces it. Used with PID.",
+              "heater_kd": "How strongly a rapid temperature rise cuts output (default 0.5). Left at default, start_autotune replaces it. Used with PID.",
+              "tpi_coef_int": "Heater output share per 1 °C gap between room and target (default 0.6). Used with the TPI method only.",
+              "tpi_coef_ext": "Heater output share per 1 °C gap between outdoors and target (default 0.01). Used with the TPI method only.",
+              "tpi_threshold_high": "Stops heating while rising this far above target. Must be paired with the falling threshold. Empty or 0 disables. TPI method only.",
+              "tpi_threshold_low": "Stops heating while falling this far above target. Must be paired with the rising threshold. Empty or 0 disables. TPI method only.",
+              "max_on_percent": "Caps TPI heater duty cycle from 0 to 100 %. Empty: no cap. TPI method only."
+            }
+          }
+        }
+      },
+      "energy": {
+        "title": "Electricity pricing & power limits",
+        "description": "Connect an electricity price sensor for cost forecasts and price-aware cooling, or set a whole-house power limit to shed heavy loads automatically.",
+        "data": {
+          "price": "Electricity price sensor",
+          "price_cheap": "Cheap price threshold",
+          "price_expensive": "Expensive price threshold",
+          "energy": "AC energy counter (kWh)"
+        },
+        "data_description": {
+          "price": "A sensor showing current electricity price per kWh. Add a forecast attribute for Cost to setpoint forecasts. Empty: no cost or price shift.",
+          "price_cheap": "Price in sensor units (0 to 10, default 0.15). Up to the midpoint with expensive, cooling runs at full target. Must be below the expensive price.",
+          "price_expensive": "Price in sensor units (0 to 10, default 0.40). At or above this price, cooling relaxes by 1 °C. Price never lowers your target.",
+          "energy": "A cumulative kWh energy counter for the AC. Used to derive mean power between readings when the power sensor is unavailable."
+        },
+        "sections": {
+          "power_limits": {
+            "name": "Whole-house power limit & load shedding",
+            "description": "Temporarily switch off lower-priority loads whenever total household power exceeds your chosen limit.",
+            "data": {
+              "whole_house_power": "Whole-house power sensor (W)",
+              "shed_max_w": "House power limit (W)",
+              "shed_loads": "Loads to switch off (entity|watts)"
+            },
+            "data_description": {
+              "whole_house_power": "Total household power draw in watts. Required together with the house power limit below for load shedding.",
+              "shed_max_w": "Maximum total house watts before listed loads are switched off, first entry first. Needs the whole-house power sensor and loads list.",
+              "shed_loads": "One entry per load as entity_id|watts, for example switch.pool_pump|1100. Listed first switches off first. Needs the house power limit."
+            }
+          }
         }
       },
       "fleet": {
-        "title": "Room devices",
-        "description": "Extra coolers and heaters of this room. The integration picks which ones run for the gap to the target. To add a device, give it a name, its kind and its rated power. To remove devices, tick them.",
+        "title": "Extra room coolers & heaters",
+        "description": "Add extra coolers or heaters in this room for multi-unit dispatch, choose dispatch priority, or pair a second AC and shared outdoor compressor.\n\n{fleet_summary}",
         "data": {
-          "remove": "Remove these devices",
-          "device_id": "Name of the new device",
-          "kind": "Kind",
-          "entity_id": "Entity that drives it",
+          "remove": "Remove these units",
+          "dispatch_mode": "Which room unit runs first",
+          "device_id": "Short name for new unit",
+          "kind": "Unit type",
+          "entity_id": "Climate or switch entity",
           "rated_w": "Rated power (W)",
-          "power_sensor": "Power sensor",
-          "rate_k_per_h_per_kw": "Starting rate (°C per hour per kW)",
-          "add_another": "Add another device after this one"
+          "power_sensor": "Power sensor (W)",
+          "rate_k_per_h_per_kw": "Starting rate (°C/h per kW)",
+          "add_another": "Add another unit after saving"
         },
         "data_description": {
-          "remove": "Tick the devices to delete.",
-          "device_id": "A short name of your own, unique in this room. Leave it empty to add no device.",
-          "kind": "Cool for an AC or cooler, heat for a heater.",
-          "entity_id": "A climate entity, or a switch for a heater. A cooler needs a climate entity. Empty: the device is counted in the choice and nothing is sent to it.",
-          "rated_w": "Required. The watts the device draws while it runs, from its label.",
-          "power_sensor": "A sensor in watts for this device. Its reading replaces the rated power while the device runs.",
-          "rate_k_per_h_per_kw": "How fast the device changes the room for each kW it draws. A typical room AC is 3 to 6. The value is replaced by a learned one after the device has run alone for 30 minutes. A device with no rate is never chosen.",
-          "add_another": "Stay on this form after Submit."
-        }
-      },
-      "advanced": {
-        "title": "Advanced",
-        "description": "Turn control on here. Also the lock PIN, the night plan, rooms that help each other and written explanations. Submit empty to keep the room in observe only.",
-        "data": {
-          "control": "Let HVAC Horizon control the room",
-          "lock_pin": "Lock PIN",
-          "night_plan_act": "Let the night plan act",
-          "accuracy_panel": "Show the accuracy panel",
-          "peer_entry": "Peer room",
-          "peer_setpoint_mode": "Peer room lowers its setpoint",
-          "ai_conversation": "Conversation agent for explanations",
-          "ai_budget_per_day": "Explanations per day"
+          "remove": "Tick any existing extra units you want to remove from this room.",
+          "dispatch_mode": "Controls dispatch priority across extra room units. Fastest runs the strongest unit first; Economy runs the lowest cost per degree first.",
+          "device_id": "A short, unique name for this extra unit in the room. Leave blank if you are not adding a unit.",
+          "kind": "Choose Air conditioner or cooler for cooling units, or Heater for heating units.",
+          "entity_id": "A climate entity, or a switch for a heater. Coolers require a climate entity. Empty: modelled only, no commands sent.",
+          "rated_w": "Required when adding a unit. Watts the unit draws while running, taken from its specification label.",
+          "power_sensor": "Optional live power sensor in watts for this unit. Overrides rated power while running.",
+          "rate_k_per_h_per_kw": "Initial temperature change per hour per kW drawn (typical AC is 3 to 6). Replaced by a learned value after 30 minutes of solo running.",
+          "add_another": "Stay on this form after saving so you can add another extra unit."
         },
-        "data_description": {
-          "control": "Off (default): observe only. The room learns and forecasts and sends no commands. On: it sets the AC and drives the heater and the other devices. With control on and the thermostat in its automatic mode, a device starts as soon as the room calls for it.",
-          "lock_pin": "The PIN that the set_lock action asks for to unlock. It guards against changes by accident and is stored as plain text. Leave the box empty to keep the stored PIN.",
-          "night_plan_act": "With a weather entity, cools the room before a hot night and holds the AC off on a cool one. Default off: the night plan is shown on its sensor only.",
-          "accuracy_panel": "Adds a sidebar panel that lists past forecasts against the measured times. One panel serves every room.",
-          "peer_entry": "The title or entry ID of another HVAC Horizon room. When this room is 2 °C warmer than that one, the other room's valve opens. Most homes leave it empty.",
-          "peer_setpoint_mode": "With a peer room: the other room lowers its cooling setpoint by 1 °C in place of opening its valve. Has no effect without a peer room.",
-          "ai_conversation": "A conversation agent that writes a short explanation when the AC changes mode. It receives the room's recent temperatures, modes and actions. Empty (default): no text leaves the integration.",
-          "ai_budget_per_day": "The most calls to the conversation agent in a day. Empty or 0: none. Has no effect without a conversation agent."
-        }
-      },
-      "expert": {
-        "title": "Expert tuning",
-        "description": "Controller gains, output limits and timing. The defaults suit most rooms, and a relay test sets the PID gains for you. Change a value only to fix a problem you have seen. Submit empty to keep the defaults.",
-        "data": {
-          "heater_kp": "PID proportional gain",
-          "heater_ki": "PID integral gain (per hour)",
-          "heater_kd": "PID derivative time (hours)",
-          "tpi_coef_int": "TPI room coefficient",
-          "tpi_coef_ext": "TPI outdoor coefficient",
-          "tpi_threshold_high": "TPI stop above target while rising (°C)",
-          "tpi_threshold_low": "TPI stop above target while falling (°C)",
-          "max_on_percent": "TPI maximum output (%)",
-          "output_min": "Minimum heater output (%)",
-          "output_max": "Maximum heater output (%)",
-          "output_min_entity": "Minimum heater output from a number entity",
-          "output_max_entity": "Maximum heater output from a number entity",
-          "min_on_min": "Minimum AC on time (not used)",
-          "min_off_min": "Restart delay (minutes)",
-          "stall_window_s": "Seconds before a silent sensor counts as failed",
-          "setpoint_regulation": "Correct the AC setpoint for its own sensor"
-        },
-        "data_description": {
-          "heater_kp": "Heater output in percent per 1 °C below the target. Default 20. Left at the default, a relay test (start_autotune) replaces it. Used with the PID method.",
-          "heater_ki": "How fast the output grows while the room stays below the target. Default 60. Left at the default, a relay test replaces it. Used with the PID method.",
-          "heater_kd": "How strongly a fast rise of the room cuts the output. Default 0.5. Left at the default, a relay test replaces it. Used with the PID method.",
-          "tpi_coef_int": "Share of the heater output per 1 °C between the room and the target. Default 0.6. Used with the TPI method only.",
-          "tpi_coef_ext": "Share of the heater output per 1 °C between outdoors and the target. Default 0.01. Used with the TPI method only.",
-          "tpi_threshold_high": "Stops the heater while the room rises and is this far above the target. Applies only when the falling threshold is set too. Empty or 0: off. TPI method only.",
-          "tpi_threshold_low": "Stops the heater while the room falls and is this far above the target. Applies only when the rising threshold is set too. Empty or 0: off. TPI method only.",
-          "max_on_percent": "Caps the TPI output, 0 to 100. Empty: no cap. TPI method only.",
-          "output_min": "The heater never runs below this share of each 10 minute window while it heats. Default 0. Must not be above the maximum.",
-          "output_max": "The heater never runs above this share of each 10 minute window. Default 100. Lower it for a heater that is too strong for the room.",
-          "output_min_entity": "A number entity whose value replaces the minimum above, so an automation can change it.",
-          "output_max_entity": "A number entity whose value replaces the maximum above, so an automation can change it.",
-          "min_on_min": "Kept for old entries and ignored. A stop is never delayed.",
-          "min_off_min": "After a device stops it waits this long before it starts again, which protects a compressor. 0 to 120. Default 3. 0 turns the delay off.",
-          "stall_window_s": "300 to 3600. Default 900. When every room sensor, or the outdoor sensor with no fresh weather forecast, is silent this long, the devices turn off. Raise it for sensors that report rarely.",
-          "setpoint_regulation": "Default on. Sends the AC a setpoint moved by the gap between the room sensors and the AC's own sensor, so the room reaches the target you set. Turn off to send the plain target."
+        "sections": {
+          "paired_units": {
+            "name": "Second paired AC & shared outdoor compressor",
+            "description": "Pair a second AC that always runs together with the first, or stagger starts for indoor units sharing one outdoor compressor.",
+            "data": {
+              "climate_2": "Second paired AC in this room",
+              "power_2": "Second AC power sensor (W)",
+              "compressor_group": "Shared outdoor compressor group"
+            },
+            "data_description": {
+              "climate_2": "A second AC that runs alongside the primary AC. To let HVAC Horizon choose between units, add them above instead.",
+              "power_2": "Live power sensor in watts for the second AC so the model learns each unit's effect separately. Needs a second AC.",
+              "compressor_group": "A shared group name you choose. Rooms in the same group stagger AC starts by 5 minutes to protect a shared outdoor unit."
+            }
+          }
         }
       }
     },
     "error": {
-      "need_device": "Pick an air conditioner or a heater switch. A room needs one of them.",
+      "need_device": "Pick an air conditioner or a heater switch. A room needs at least one of them.",
       "need_power": "Pick the AC's power sensor, or enter its rated power in watts.",
-      "invalid_fleet": "Room devices are invalid: {fleet_problem}",
+      "invalid_fleet": "Room units are invalid: {fleet_problem}",
       "invalid_price": "Enter a price as a number from 0 to 10.",
       "price_order": "The cheap price threshold must be below the expensive price threshold.",
-      "schedule_needs_both": "Set both the start and the end of the new block.",
-      "schedule_same_time": "The start and the end of a block must differ.",
-      "schedule_overlap": "The new block overlaps the block {block}. Remove that block first, or change the times.",
+      "schedule_needs_both": "Set both the start and the end time of the new block.",
+      "schedule_same_time": "The start and end times of a schedule block must differ.",
+      "schedule_overlap": "The new block overlaps {block}. Remove that block first or choose different times.",
       "output_order": "The minimum heater output must not be above the maximum.",
-      "tpi_threshold_pair": "Set both TPI thresholds, or leave both empty. One alone has no effect.",
-      "own_thermostat": "This is a room thermostat of HVAC Horizon. Pick the climate entity of the AC itself."
+      "tpi_threshold_pair": "Set both TPI thresholds, or leave both empty. One threshold alone has no effect.",
+      "own_thermostat": "This is an HVAC Horizon room thermostat. Pick the climate entity of the AC itself."
     }
   }
 }

@@ -15,7 +15,7 @@ A test fails when this page differs from that table, so the page matches the cod
 
 For what has run on real devices, see [What has run on real devices](concepts/limits.md#what-has-run-on-real-devices).
 
-## Room
+## Room essentials
 
 | Setting | Level | Note |
 | :-- | :-- | :-- |
@@ -27,7 +27,24 @@ For what has run on real devices, see [What has run on real devices](concepts/li
 | `power` | `published` | feeds the fit, energy and the running check |
 | `room_sensors` | `control` |  |
 
-## Comfort and presets
+## Control, safety & smart features
+
+| Setting | Level | Note |
+| :-- | :-- | :-- |
+| `accuracy_panel` | `exempt` | registers the sidebar panel; covered by tests of accuracy_api |
+| `ai_budget_per_day` | `published` | allows the investigator's model calls |
+| `ai_conversation` | `published` | the investigator's model text |
+| `control` | `control` |  |
+| `lock_pin` | `control` |  |
+| `min_off_min` | `control` |  |
+| `min_on_min` | `exempt` | deprecated and documented as ignored: a stop is never delayed |
+| `night_plan_act` | `control` |  |
+| `peer_entry` | `control` |  |
+| `peer_setpoint_mode` | `control` |  |
+| `setpoint_regulation` | `control` |  |
+| `stall_window_s` | `control` |  |
+
+## Temperatures & presets
 
 | Setting | Level | Note |
 | :-- | :-- | :-- |
@@ -43,53 +60,35 @@ For what has run on real devices, see [What has run on real devices](concepts/li
 | `vacation` | `control` |  |
 | `vacation_c` | `control` |  |
 
-## Schedule blocks
+## Daily schedule
 
 | Setting | Level | Note |
 | :-- | :-- | :-- |
 | `schedule_blocks` | `control` |  |
 
-## Price
-
-| Setting | Level | Note |
-| :-- | :-- | :-- |
-| `energy` | `exempt` | interval power falls back to the energy counter when the power sensor has no interval mean; tests/test_collector.py covers it |
-| `price` | `control` |  |
-| `price_cheap` | `control` |  |
-| `price_expensive` | `control` |  |
-
-## Heater
-
-| Setting | Level | Note |
-| :-- | :-- | :-- |
-| `ac_heat` | `control` |  |
-| `boiler` | `control` |  |
-| `heater_algorithm` | `control` |  |
-| `heater_inverted` | `control` |  |
-| `heater_power_w` | `published` | energy and cost of the heating forecast |
-| `mpc_heat_plan` | `control` |  |
-| `radiators` | `control` |  |
-| `trv_temperature` | `control` |  |
-| `valve` | `control` |  |
-
-## Occupancy and windows
+## Weather, sun & blinds
 
 | Setting | Level | Note |
 | :-- | :-- | :-- |
 | `cover` | `control` |  |
 | `heatwave_warning` | `published` | forces the heatwave flag |
 | `irradiance` | `published` | measured solar gain |
+| `weather` | `published` | forecast series, night plan and heatwave |
+| `window_area_m2` | `published` | solar gain from irradiance |
+| `window_azimuth` | `published` | modelled solar gain |
+
+## People, motion & windows
+
+| Setting | Level | Note |
+| :-- | :-- | :-- |
 | `motion` | `control` |  |
 | `motion_away_min` | `control` |  |
 | `presence` | `control` |  |
-| `weather` | `published` | forecast series, night plan and heatwave |
 | `window` | `control` |  |
 | `window_actuator` | `control` |  |
-| `window_area_m2` | `published` | solar gain from irradiance |
-| `window_azimuth` | `published` | modelled solar gain |
 | `window_delay_min` | `control` |  |
 
-## Air quality and humidity
+## Humidity, air quality & fans
 
 | Setting | Level | Note |
 | :-- | :-- | :-- |
@@ -107,57 +106,53 @@ For what has run on real devices, see [What has run on real devices](concepts/li
 | `room_humidity` | `control` |  |
 | `whole_house_fan` | `control` |  |
 
-## Devices and power limits
+## Heating, valves & tuning
+
+| Setting | Level | Note |
+| :-- | :-- | :-- |
+| `ac_heat` | `control` |  |
+| `boiler` | `control` |  |
+| `heater_algorithm` | `control` |  |
+| `heater_inverted` | `control` |  |
+| `heater_kd` | `control` |  |
+| `heater_ki` | `control` |  |
+| `heater_kp` | `control` |  |
+| `heater_power_w` | `published` | energy and cost of the heating forecast |
+| `max_on_percent` | `control` |  |
+| `mpc_heat_plan` | `control` |  |
+| `output_max` | `control` |  |
+| `output_max_entity` | `control` |  |
+| `output_min` | `control` |  |
+| `output_min_entity` | `control` |  |
+| `radiators` | `control` |  |
+| `tpi_coef_ext` | `control` |  |
+| `tpi_coef_int` | `control` |  |
+| `tpi_threshold_high` | `control` |  |
+| `tpi_threshold_low` | `control` |  |
+| `trv_temperature` | `control` |  |
+| `valve` | `control` |  |
+
+## Electricity pricing & power limits
+
+| Setting | Level | Note |
+| :-- | :-- | :-- |
+| `energy` | `exempt` | interval power falls back to the energy counter when the power sensor has no interval mean; tests/test_collector.py covers it |
+| `price` | `control` |  |
+| `price_cheap` | `control` |  |
+| `price_expensive` | `control` |  |
+| `shed_loads` | `control` |  |
+| `shed_max_w` | `control` |  |
+| `whole_house_power` | `control` |  |
+
+## Extra room coolers & heaters
 
 | Setting | Level | Note |
 | :-- | :-- | :-- |
 | `climate_2` | `control` |  |
 | `compressor_group` | `control` |  |
 | `dispatch_mode` | `control` |  |
-| `power_2` | `published` | enables the two-device fit |
-| `shed_loads` | `control` |  |
-| `shed_max_w` | `control` |  |
-| `whole_house_power` | `control` |  |
-
-## Room devices
-
-| Setting | Level | Note |
-| :-- | :-- | :-- |
 | `fleet` | `control` |  |
-
-## Advanced
-
-| Setting | Level | Note |
-| :-- | :-- | :-- |
-| `accuracy_panel` | `exempt` | registers the sidebar panel; covered by tests of accuracy_api |
-| `ai_budget_per_day` | `published` | allows the investigator's model calls |
-| `ai_conversation` | `published` | the investigator's model text |
-| `control` | `control` |  |
-| `lock_pin` | `control` |  |
-| `night_plan_act` | `control` |  |
-| `peer_entry` | `control` |  |
-| `peer_setpoint_mode` | `control` |  |
-
-## Expert tuning
-
-| Setting | Level | Note |
-| :-- | :-- | :-- |
-| `heater_kd` | `control` |  |
-| `heater_ki` | `control` |  |
-| `heater_kp` | `control` |  |
-| `max_on_percent` | `control` |  |
-| `min_off_min` | `control` |  |
-| `min_on_min` | `exempt` | deprecated and documented as ignored: a stop is never delayed |
-| `output_max` | `control` |  |
-| `output_max_entity` | `control` |  |
-| `output_min` | `control` |  |
-| `output_min_entity` | `control` |  |
-| `setpoint_regulation` | `control` |  |
-| `stall_window_s` | `control` |  |
-| `tpi_coef_ext` | `control` |  |
-| `tpi_coef_int` | `control` |  |
-| `tpi_threshold_high` | `control` |  |
-| `tpi_threshold_low` | `control` |  |
+| `power_2` | `published` | enables the two-device fit |
 
 ## Published values
 
