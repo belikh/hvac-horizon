@@ -3472,7 +3472,7 @@ async def test_heater_intervals_give_a_heater_coefficient_and_the_forecast_uses_
     # Synthetic history, 5-minute steps. Cooling: first AC 1.4 K/h per kW, second AC 0.9 K/h per kW. Heater: 2.0 K/h while on.
     # The heater runs in 11-step blocks, one block in three, so its on periods are not the AC's.
     now = dt_util.utcnow().timestamp()
-    temp, entries = 24.0, []
+    temp, entries, prev_heat = 24.0, [], 0.0
     for i in range(800):
         outdoor = 27.0 + 6.0 * math.sin(i / 9.0)
         ac1 = 1.0 if (i // 6) % 2 == 0 else 0.0
@@ -3485,10 +3485,11 @@ async def test_heater_intervals_give_a_heater_coefficient_and_the_forecast_uses_
                 outdoor_c=outdoor,
                 power_w=1000 * ac1,
                 power_2_w=1000 * ac2,
-                heat_pct=100.0 * heat,
+                heat_pct=100.0 * prev_heat,
             )
         )
         temp += (0.3 * (outdoor - temp) + 0.2 - 1.4 * ac1 - 0.9 * ac2 + 2.0 * heat) * (5 / 60)
+        prev_heat = heat
     coordinator._entries = entries
     coordinator._refit()
     await refresh(hass, entry)
@@ -3567,6 +3568,7 @@ async def test_recorder_history_becomes_samples_at_startup(hass, enable_custom_i
         histories[entity] = [
             _FakeRecorderState(now - _td(minutes=5 * k), str(value + (k % 3) * 0.1)) for k in range(24, 0, -1)
         ]
+    histories[CLIMATE] = [_FakeRecorderState(now - _td(minutes=5 * k), "cool") for k in range(24, 0, -1)]
 
     def fake_significant_states(hass_arg, start, end, entity_ids, **kwargs):
         return {entity: histories[entity] for entity in entity_ids if entity in histories}
@@ -4832,11 +4834,11 @@ async def test_forecast_uses_the_two_device_fit_when_a_second_ac_is_set(hass, en
     await refresh(hass, entry)
     published = coordinator.data["minutes"]
     assert published is not None
-    # The single-device fit at the live 1.1 kW. On this data it cannot reach 24 C (its cooling is learned from the first AC alone),
-    # while the combined fit reaches it. Either way the published value differs.
+    # The single-device fit at the live 1.1 kW. Its cooling is learned from the first AC alone,
+    # while the combined fit includes both ACs, so the published forecast is faster.
     single = forecast(coordinator._active_fit(), 26.0, 24.0, 30.0, 1.1, [])
-    assert single.minutes is None
     assert published > 0
+    assert single.minutes is None or published < single.minutes
 
 
 async def test_investigation_report_survives_unload_and_setup(hass, enable_custom_integrations, config_data):
@@ -6510,6 +6512,7 @@ async def test_fit_quality_is_published_for_the_room_rate_fit(hass, enable_custo
     coordinator._entries = [Entry(**e) for e in _sparse_on_entries(dt_util.utcnow().timestamp())]
     coordinator._refit()
     assert coordinator._fit is None and coordinator._tpi is not None
+    hass.states.async_set(OUTDOOR, "28.0", {"unit_of_measurement": "°C", "device_class": "temperature"})
     await refresh(hass, entry)
     data = coordinator.data
     assert data["k"] is not None
@@ -8631,7 +8634,7 @@ async def test_a_kept_heater_rate_gives_the_heating_forecast_after_an_idle_seaso
     now = dt_util.utcnow().timestamp()
     then = now - 90 * 86400.0
     coordinator._kept = {"tpi": (TpiFit(k=0.0, g=0.0, c=1.0, samples_off=12, samples_on=12), then), "heat_rate": (5.0, then)}
-    coordinator._entries = _idle_entries(now, 2)
+    coordinator._entries = _idle_entries(now - 600, 2)
     coordinator._refit()
     await refresh(hass, entry)
     data = coordinator.data
@@ -8837,12 +8840,13 @@ async def test_a_room_with_heating_only_learns_its_heater_and_forecasts_the_heat
     entry, _, _ = await _heating_only(hass, room="19.0", outdoor="15.0")
     coordinator = entry.runtime_data
     now = dt_util.utcnow().timestamp()
-    temp, entries = 20.0, []
+    temp, entries, prev_on = 20.0, [], 0.0
     for i in range(864):
         outdoor = 6.0 + 5.0 * math.sin(i / 40.0)
         on = 1.0 if (i // 6) % 3 == 0 else 0.0
-        entries.append(Entry(t=now - (864 - i) * 300, room_c=temp, outdoor_c=outdoor, power_w=0.0, heat_pct=100.0 * on))
+        entries.append(Entry(t=now - (864 - i) * 300, room_c=temp, outdoor_c=outdoor, power_w=0.0, heat_pct=100.0 * prev_on))
         temp += (0.3 * (outdoor - temp) + 0.2 + 3.0 * on) * (5 / 60)
+        prev_on = on
     coordinator._entries = entries
     coordinator._refit()
     assert coordinator._tpi.k == pytest.approx(0.3, abs=0.02) and coordinator._tpi.c == 0.0

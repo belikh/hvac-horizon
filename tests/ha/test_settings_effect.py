@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.hvac_horizon.const import DOMAIN
+from custom_components.hvac_horizon.room_model.tpi import TpiFit
 
 START = "2026-11-20T00:00:00+00:00"
 
@@ -465,10 +466,12 @@ class House:
         # A quiet 70 minutes: in auto the AC does not cool within 60 minutes of the heater's last run.
         env(room=24.0, outdoor=20.0)
         await tick(entries, minutes=10.0, count=7)
-        # Nobody moves in the room for 52 minutes while a schedule event is 50 minutes away. Then the house empties
-        # for 40 minutes and gets cold.
-        env(room=25.0, outdoor=31.0, motion="off", deadline=dt_util.utcnow() + timedelta(minutes=50))
+        # Nobody moves in the room for 52 minutes. Then a schedule event is 50 minutes away (pre-cool fires while
+        # unoccupied). Then the house empties for 40 minutes and gets cold.
+        env(room=25.0, outdoor=31.0, motion="off", deadline=None)
         await tick(entries, minutes=4.0, count=13)
+        env(deadline=dt_util.utcnow() + timedelta(minutes=50))
+        await tick(entries, minutes=4.0, count=2)
         env(room=20.0, outdoor=10.0, person="not_home", deadline=None)
         await tick(entries, minutes=4.0, count=10)
         env(motion="on", person="home", room=26.0, outdoor=29.0)
@@ -517,6 +520,15 @@ async def _run(hass, freezer, house: House, data: dict[str, Any], peer: bool, ha
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    # The scripted day has artificial step jumps rather than physical dynamics, so seed a realistic kept model
+    # for the main room so settings that rely on a learned fit (e.g. schedule pre-conditioning, heater_power_w) are exercised.
+    now = dt_util.utcnow().timestamp()
+    main = entries[0].runtime_data
+    main._kept = {
+        "tpi": (TpiFit(k=0.3, g=0.2, c=1.4, samples_off=24, samples_on=24), now),
+        "heat_rate": (3.0, now),
+    }
+    main._refit()
     house.snapshot(entries[0])
     await house.day(entries)
     lines, published = house.lines, house.published

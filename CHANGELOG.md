@@ -2,6 +2,38 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.9.0 (2026-12-21)
+
+- **Learning and backfill integrity.** Recorder backfill now fetches climate `hvac_mode` history (skipping
+  unavailable/unknown periods), aligns timestamps to the existing 5-minute grid, guards against concurrent
+  `reset_learning()`, and drops stale pre-outage wattage from power interval means. `heat_pct` is now aligned
+  with the interval it heated (`b.heat_pct`).
+- **Model robustness and online gain stability.** `learn_room_rates()` and `learn_passive_rates()` now apply
+  MAD outlier rejection, condition-number gating, and positive-cooling checks; `_active_fit()` falls back to
+  `model.fit()` whenever `_tpi` is non-positive or has a >5% worse residual; `diagnostics.py` now exports
+  `_active_fit()`. Online cooling/heating gains add a `0.03 K` noise deadband and decay gently toward `1.0` on
+  hourly refits.
+- **Forecast and TPI edge cases.** `forecast()` evaluates time-varying `fit_at` corrections across the full
+  horizon when checking equilibrium reachability; `tpi_threshold_forced_off()` now handles flat rooms
+  (`slope == 0`) above the high threshold.
+- **Stable AC setpoint regulation.** Smoothed `current_temperature` offset (`EMA α=0.25`) with a rounding-step
+  hysteresis deadband eliminates 5-minute `±1 °C` setpoint chatter; power-fallback regulation now holds its drop
+  while the compressor runs instead of sawtooth cycling.
+- **Safety, failure detection and command bookkeeping.** Fixed inverted-polarity `async_heater_off()`;
+  restricted `keep_alive` to active `cool`/`heat` modes; gated all `_send()` bookkeeping updates on send
+  success (with `_drive_switch()` restoring prior tracking on failure); gated `ac_failure` on `control`,
+  non-inhibit, and AC setpoint demand (holding across brief power outages); reconciled `ac_failure`,
+  `sensors_stalled`, and `heating_failure` repair issues with the issue registry across restarts; matched
+  `off`/`fan_only` tolerance in `_check_mode()`.
+- **Heater PID, guards and persistence.** Heater PID now uses real elapsed `dt_h` between ticks; guarded
+  `_mould_risk()`, `_device_setpoint()`, and fleet numeric casts against out-of-range/non-numeric inputs;
+  persisted `in_band_min` (clamped to `total_min`), `total_min`, `heater_stopped_min`, and
+  `commanded.mode_written_at` (backward-compatible with schema `4.1`).
+- **Sensors, dynamic heat and heatwave fallback.** Added `state_class: measurement` to `watchdog_trips` and
+  the remaining 9 numeric status sensors (keeping `energy_to_setpoint` unset); made `HorizonClimate` read
+  `has_heat` dynamically; required 4 hours of sustained `>= 30 °C` readings for the no-weather heatwave
+  fallback.
+
 ## 0.8.1 (2026-11-30)
 
 - **Numeric sensors are graphed.** `state_class` is now `measurement` on every numeric sensor. Before,
