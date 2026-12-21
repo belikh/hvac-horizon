@@ -17,6 +17,7 @@ from .const import (
     CONF_AC_RATED_W,
     CONF_CLIMATE,
     CONF_CLIMATE_2,
+    CONF_CONTROL,
     CONF_ENERGY,
     CONF_HUMIDITY,
     CONF_OUTDOOR,
@@ -39,6 +40,7 @@ from custom_components.hvac_horizon.engine.features import (
     run_share,
     dew_point_c,
     humid_air_blocks_opening,
+    inhibited,
     SENSOR_STALL_S,
     classify_day,
     mode_disagrees,
@@ -62,6 +64,7 @@ class InputsMixin:
     _cool_above_c: float
     _forecast_daily: list[dict]
     _forecast_highs: list[float]
+    _inhibit_until_min: float | None
     _last_home_at: float | None
     _last_room_data_s: float | None
     _last_written_mode: str | None
@@ -83,7 +86,7 @@ class InputsMixin:
         room_rh = _float(self._optional(CONF_ROOM_HUMIDITY))
         rooms = self._rooms()
         outdoor = self._outdoor_now()
-        if room_rh is None or not rooms or outdoor is None:
+        if room_rh is None or not 0.0 <= room_rh <= 100.0 or not rooms or outdoor is None:
             return False
         surface = surface_humidity(room_rh, statistics.median(rooms), outdoor)
         return mould_risk(surface)
@@ -146,7 +149,8 @@ class InputsMixin:
     def _report_stalls(self, stalled: list[str]) -> None:
         """Repair issue and notification when sensors stall. Cleared when they recover."""
         issue_id = f"{self.entry.entry_id}_stalled"
-        if stalled and not self._stall_reported:
+        issue_present = ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id) is not None
+        if stalled and (not self._stall_reported or not issue_present):
             ir.async_create_issue(
                 self.hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
                 translation_key="sensors_stalled", translation_placeholders={"sensors": ", ".join(stalled)},
@@ -155,17 +159,21 @@ class InputsMixin:
                 self.hass, f"HVAC Horizon: sensors not updating: {', '.join(stalled)}", title="HVAC Horizon", notification_id=issue_id
             )
             self._stall_reported = True
-        elif not stalled and self._stall_reported:
+        elif not stalled and (self._stall_reported or issue_present):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             persistent_notification.async_dismiss(self.hass, issue_id)
             self._stall_reported = False
 
     def _device_setpoint(self) -> float | None:
-        """The setpoint the climate entity reports, or None when it reports none."""
+        """The setpoint the climate entity reports, or None when it reports none or is not a number."""
         climate = self.hass.states.get(self._ac_id)
-        if climate is None or climate.attributes.get("temperature") is None:
+        if climate is None:
             return None
-        return float(climate.attributes["temperature"])
+        try:
+            raw = climate.attributes.get("temperature")
+            return None if raw is None else float(raw)
+        except (TypeError, ValueError):
+            return None
 
     def _external_change(self) -> bool:
         """True when the climate setpoint differs from the last one this integration wrote (someone changed it by hand)."""
@@ -177,7 +185,8 @@ class InputsMixin:
     def _check_mode(self, actual_mode: str | None) -> None:
         """Raise a repair when the AC mode differs from the last one written and the setpoint is unchanged."""
         issue_id = f"{self.entry.entry_id}_mode_mismatch"
-        if mode_disagrees(self._last_written_mode, actual_mode, setpoint_changed=self._external_change()):
+        tolerated = self._last_written_mode == "off" and actual_mode == "fan_only"
+        if not tolerated and mode_disagrees(self._last_written_mode, actual_mode, setpoint_changed=self._external_change()):
             ir.async_create_issue(
                 self.hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
                 translation_key="mode_mismatch",
@@ -206,15 +215,24 @@ class InputsMixin:
     def _ac_demand(self) -> str | None:
         """The compressor mode the first AC is in while the room still needs it: "cool", "dry" or None.
 
-        Cool: the room is more than COOL_DEADBAND_C above the cool threshold. Dry: the room humidity is at or above the
-        humidity target. Below those the AC's own thermostat may rest the compressor. The 20 minute coil dry is left out.
+        Cool: the room is more than COOL_DEADBAND_C above the cool threshold and above the AC's own setpoint (plus
+        COOL_DEADBAND_C) when reported. Dry: the room humidity is at or above the humidity target. Below those the
+        AC's own thermostat may rest the compressor. The 20 minute coil dry is left out.
         """
         climate = self.hass.states.get(self._ac_id) if self.has_ac else None
         if climate is None:
             return None
         if climate.state == "cool":
             rooms = self._rooms()
-            return "cool" if rooms and statistics.median(rooms) > self._cool_above_c + COOL_DEADBAND_C else None
+            if not rooms:
+                return None
+            room_c = statistics.median(rooms)
+            if room_c <= self._cool_above_c + COOL_DEADBAND_C:
+                return None
+            setpoint = self._device_setpoint()
+            if setpoint is not None and room_c <= setpoint + COOL_DEADBAND_C:
+                return None
+            return "cool"
         if climate.state == "dry" and not self._coil_dry_sent:
             humidity = _float(self._optional(CONF_ROOM_HUMIDITY))
             return "dry" if humidity is not None and humidity >= self.humidity_target_pct else None
@@ -223,21 +241,31 @@ class InputsMixin:
     def _ac_failure(self, now: float) -> bool:
         """True when the AC has been in cool or dry with demand for 20 minutes and the power sensor shows the compressor ran for less than half of them.
 
-        A full water tank on a portable unit and a tripped protection both look like this. Needs the power sensor.
+        A full water tank on a portable unit and a tripped protection both look like this. Needs control enabled,
+        no active manual inhibit window, and the power sensor. Brief power sensor outages hold the current timer
+        and reported state instead of clearing immediately.
         """
-        mode = self._ac_demand() if self.settings.get(CONF_POWER) else None
+        if not self.settings.get(CONF_CONTROL) or not self.settings.get(CONF_POWER) or inhibited(now / 60.0, self._inhibit_until_min):
+            self._ac_demand_mode = None
+            self._ac_demand_since = None
+            return False
+        mode = self._ac_demand()
         if mode != self._ac_demand_mode:
             self._ac_demand_mode = mode
             self._ac_demand_since = now if mode else None
-        if mode is None or self._ac_demand_since is None or _float(self._optional(CONF_POWER)) is None:
+        if mode is None or self._ac_demand_since is None:
             return False
+        if _float(self._optional(CONF_POWER)) is None:
+            # Brief power sensor outage: hold the timer and current failure state rather than clearing prematurely.
+            return self._ac_failure_reported
         share = run_share(list(self._power_samples), now, AC_FAILURE_WINDOW_MIN * 60.0, RUNNING_MIN_KW * 1000.0)
         return ac_failed((now - self._ac_demand_since) / 60.0, share, self._ac_failure_reported)
 
     def _report_ac_failure(self, failed: bool) -> None:
         """Repair issue and notification while the AC is on with demand and its compressor does not run. Cleared when it recovers."""
         issue_id = f"{self.entry.entry_id}_ac_failure"
-        if failed and not self._ac_failure_reported:
+        issue_present = ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id) is not None
+        if failed and (not self._ac_failure_reported or not issue_present):
             ir.async_create_issue(
                 self.hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
                 translation_key="ac_failure", translation_placeholders={"mode": str(self._ac_demand_mode)},
@@ -249,7 +277,7 @@ class InputsMixin:
                 title="HVAC Horizon", notification_id=issue_id,
             )
             self._ac_failure_reported = True
-        elif not failed and self._ac_failure_reported:
+        elif not failed and (self._ac_failure_reported or issue_present):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             persistent_notification.async_dismiss(self.hass, issue_id)
             self._ac_failure_reported = False
@@ -356,7 +384,7 @@ class InputsMixin:
         if not rooms or outdoor is None or power_w is None:
             return None
         climate = self.hass.states.get(self._ac_id)
-        setpoint = climate.attributes.get("temperature") if climate else None
+        setpoint = self._device_setpoint()
         price = _float(self._optional(CONF_PRICE))
         second_w = _float(self._optional(CONF_POWER_2)) if self.settings.get(CONF_CLIMATE_2) else None
         return Entry(
@@ -365,7 +393,7 @@ class InputsMixin:
             outdoor_c=outdoor,
             power_w=power_w,
             power_2_w=second_w,
-            setpoint_c=float(setpoint) if setpoint is not None else None,
+            setpoint_c=setpoint,
             mode=climate.state if climate else None,
             rooms_c=tuple(rooms),
             humidity_pct=_float(self._optional(CONF_HUMIDITY)),

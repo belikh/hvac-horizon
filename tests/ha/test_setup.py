@@ -6990,14 +6990,15 @@ async def test_power_fallback_steps_the_setpoint_down_then_back_up(hass, enable_
         assert entry.runtime_data.data["ac_setpoint_sent_c"] == expected
     assert entry.runtime_data.data["ac_sensor_offset_k"] == 3.0
     assert entry.runtime_data.data["external_change"] is False and entry.runtime_data._inhibit_until_min is None
-    # The compressor runs: the setpoint comes back toward the target one step per tick.
-    for expected in (22.0, 23.0, 24.0):
+    # The compressor runs while the room is still above threshold: hold the offset instead of stepping back up (no sawtooth).
+    for _ in range(3):
         await _tick(hass, entry, freezer, power="1100")
-        assert _setpoints(calls)[-1] == expected
-    assert entry.runtime_data.data["ac_sensor_offset_k"] == 0.0
-    # Fan only again, but the room has reached the threshold: no new drop.
+        assert _setpoints(calls)[-1] == 21.0
+        assert entry.runtime_data.data["ac_sensor_offset_k"] == 3.0
+    # Once the room reaches the threshold, the offset steps back down and the AC turns off.
     await _tick(hass, entry, freezer, room="23.0", power="50")
-    assert _setpoints(calls)[-1] == 24.0
+    assert entry.runtime_data.data["ac_sensor_offset_k"] is None
+    assert hass.states.get(CLIMATE).state == "off"
 
 
 async def test_power_fallback_stops_at_the_device_min_temp(hass, enable_custom_integrations, config_data, freezer):

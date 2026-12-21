@@ -77,6 +77,10 @@ from custom_components.hvac_horizon.engine.features import (
 from custom_components.hvac_horizon.coordinator_common import AUTO_CHANGEOVER_MIN, AUTO_CHANGEOVER_OVERRIDE_K, DRY_FLOOR_BELOW_HEAT_K, _float
 
 
+REGULATION_OFFSET_ALPHA = 0.25  # EMA weight on the raw AC-to-room offset, to damp whole-degree AC sensor steps
+REGULATION_STEP_HYSTERESIS = 0.25  # extra fraction of a device step required before stepping off the last sent setpoint
+
+
 def _attr_float(state: State, name: str) -> float | None:
     """A numeric attribute of a state, or None when it is missing or not a number."""
     try:
@@ -111,7 +115,10 @@ class AcMixin:
     _regulation_drop_k: float
     _regulation_mode: str | None
     _regulation_offset_k: float | None
+    _regulation_offset_t: float | None
+    _regulation_last_sent_c: float | None
     _regulation_sent_c: float | None
+    _regulation_smoothed_offset_k: float | None
     _regulation_stepped_s: float | None
     _precool_status: str | None
     _second_ac_commanded_on: bool
@@ -196,7 +203,7 @@ class AcMixin:
         if inhibit_on and not stalled and not self._user_off:
             result["action"] = "inhibited after a manual change"
             return
-        # Keep-alive: resend the last setpoint when the device has not been written to for KEEP_ALIVE_MIN.
+        # Keep-alive: resend the last setpoint only in active cool/heat modes when no write ran for KEEP_ALIVE_MIN.
         keep_alive_climate = self.hass.states.get(climate_id)
         if (
             not inhibit_on
@@ -204,13 +211,13 @@ class AcMixin:
             and keep_alive_due(self._last_sent_min, now_min, KEEP_ALIVE_MIN)
             and self._last_written_setpoint is not None
             and keep_alive_climate is not None
-            and keep_alive_climate.state not in ("unavailable", "unknown")
+            and keep_alive_climate.state in ("cool", "heat")
         ):
-            await self._send(
+            if await self._send(
                 "climate", "set_temperature", {"entity_id": climate_id, "temperature": self._last_written_setpoint}, blocking=True
-            )
-            self._last_sent_min = now_min
-            self._inhibited_for_setpoint = None  # the resend answers the manual change
+            ):
+                self._last_sent_min = now_min
+                self._inhibited_for_setpoint = None  # the resend answers the manual change
         rooms = self._rooms()
         if not rooms and not stalled:
             return
@@ -398,18 +405,18 @@ class AcMixin:
             await self._write_setpoint(climate_id, climate, self._cool_above_c - PEER_SETPOINT_STEP_K, now)
         elif action.mode is Mode.OFF and self._peer_setpoint_original is not None and not self._peer_setpoint_requested() and climate.state != "cool":
             # The request ended while the AC is off. Put back the setpoint the request lowered.
-            await self._write_setpoint(climate_id, climate, self._peer_setpoint_original, now)
-            self._peer_setpoint_original = None
+            if await self._write_setpoint(climate_id, climate, self._peer_setpoint_original, now) is not None:
+                self._peer_setpoint_original = None
         if action.mode is Mode.OFF:
-            self._regulation_drop_k = 0.0
+            self._reset_regulation_state()
             # A stall means the AC goes off. Dry mode would keep it running, so it is skipped then.
             if self.fan_only_mode and not stalled:
                 # Fan mode: the AC runs its fan. The fan starts no compressor, so no restart delay applies.
                 if climate.state != "fan_only":
-                    await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "fan_only"}, blocking=True)
-                    self._last_sent_min = now / 60.0
-                    self._last_written_mode = "fan_only"
-                    self._coil_dry_sent = False
+                    if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "fan_only"}, blocking=True):
+                        self._last_sent_min = now / 60.0
+                        self._last_written_mode = "fan_only"
+                        self._coil_dry_sent = False
                 self._report_action(result, "fan: the AC runs its fan only")
                 return
             if not stalled and await self._drive_coil_dry(climate_id, climate, now):
@@ -442,9 +449,9 @@ class AcMixin:
                     self._report_action(result, "dry: waiting for restart delay")
                     return
                 self._record_group_start(now)
-                await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "dry"}, blocking=True)
-                self._last_sent_min = now / 60.0
-                self._last_written_mode = "dry"
+                if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "dry"}, blocking=True):
+                    self._last_sent_min = now / 60.0
+                    self._last_written_mode = "dry"
                 self._report_action(result, f"dry: humidity {humidity.reason}")
                 return
             if self.dry_mode and not stalled and not self._dry_floor_hold:
@@ -456,10 +463,10 @@ class AcMixin:
                 elif ac_dry_allowed:
                     self._report_action(result, "dry: waiting for compressor group")
             if climate.state != "off":
-                await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "off"}, blocking=True)
-                self._last_sent_min = now / 60.0
-                self._last_written_mode = "off"
-                self._coil_dry_sent = False
+                if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "off"}, blocking=True):
+                    self._last_sent_min = now / 60.0
+                    self._last_written_mode = "off"
+                    self._coil_dry_sent = False
             elif self._last_written_mode is not None:
                 self._last_written_mode = "off"  # the AC is off and off is wanted, so no earlier mode is still expected
             return
@@ -467,10 +474,10 @@ class AcMixin:
         self._dry_started_min = None
         if climate.state != "cool":
             self._record_group_start(now)
-            await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "cool"}, blocking=True)
-            self._last_sent_min = now / 60.0
-            self._last_written_mode = "cool"
-            self._last_start_min["climate_1"] = now / 60.0
+            if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "cool"}, blocking=True):
+                self._last_sent_min = now / 60.0
+                self._last_written_mode = "cool"
+                self._last_start_min["climate_1"] = now / 60.0
         if self._peer_setpoint_requested():
             self._remember_peer_setpoint(climate)
             cool_setpoint = action.setpoint_c - PEER_SETPOINT_STEP_K
@@ -479,7 +486,7 @@ class AcMixin:
             cool_setpoint = action.setpoint_c
             self._peer_setpoint_original = None
         cool_setpoint = self._regulated_setpoint(climate, cool_setpoint, statistics.median(rooms) if rooms else None, now, heat=False)
-        await self._write_setpoint(climate_id, climate, cool_setpoint, now)
+        await self._write_setpoint(climate_id, climate, cool_setpoint, now, apply_deadband=True)
         if climate.state == "cool" and rooms:
             # The fan follows the room gap while the AC was already cooling before this cycle.
             if self.settings.get(CONF_AUTO_FAN, False):
@@ -490,26 +497,49 @@ class AcMixin:
         result["action"] = text
         result["daily_briefing"] = daily_briefing(result.get("day_type") or "unknown", self.comfort_c, text, None)
 
-    async def _write_setpoint(self, climate_id: str, climate: State, target_c: float, now: float) -> float:
-        """Send `target_c` to the AC when it differs from the device setpoint. Returns the setpoint after rounding and clamping.
+    def _reset_regulation_state(self) -> None:
+        """Clear the offset filter, deadband memory and fallback drop when regulation stops or changes mode."""
+        self._regulation_drop_k = 0.0
+        self._regulation_smoothed_offset_k = None
+        self._regulation_offset_t = None
+        self._regulation_last_sent_c = None
+
+    async def _write_setpoint(
+        self, climate_id: str, climate: State, target_c: float, now: float, *, apply_deadband: bool = False
+    ) -> float | None:
+        """Send `target_c` to the AC when it differs from the device setpoint. Returns the setpoint, or None if sending failed.
 
         Rounds to the device's step when it reports one and keeps the value inside the device's min_temp and max_temp.
+        With `apply_deadband`, holds the previous regulated setpoint until `target_c` moves at least
+        `(0.5 + REGULATION_STEP_HYSTERESIS) * step` away, avoiding chatter across rounding midpoints.
         """
-        current = climate.attributes.get("temperature")
+        current = _attr_float(climate, "temperature")
         step = self._device_step(climate)
-        setpoint = round_to_step(target_c, step) if step > 0 else float(target_c)
+        if step > 0:
+            setpoint = round_to_step(target_c, step)
+            if (
+                apply_deadband
+                and self._regulation_last_sent_c is not None
+                and abs(target_c - self._regulation_last_sent_c) < (0.5 + REGULATION_STEP_HYSTERESIS) * step
+            ):
+                setpoint = self._regulation_last_sent_c
+        else:
+            setpoint = float(target_c)
         low, high = _attr_float(climate, "min_temp"), _attr_float(climate, "max_temp")
         if low is not None:
             setpoint = max(setpoint, low)
         if high is not None:
             setpoint = min(setpoint, high)
-        if current is None or float(current) != setpoint:
-            await self._send(
+        if current is None or current != setpoint:
+            if not await self._send(
                 "climate", "set_temperature", {"entity_id": climate_id, "temperature": setpoint}, blocking=True
-            )
+            ):
+                return None
             self._last_written_setpoint = setpoint
             self._last_sent_min = now / 60.0
             self._inhibited_for_setpoint = None  # our write answers the manual change
+        if apply_deadband:
+            self._regulation_last_sent_c = setpoint
         self._regulation_sent_c = setpoint
         return setpoint
 
@@ -537,15 +567,27 @@ class AcMixin:
         """
         mode = "heat" if heat else "cool"
         if self._regulation_mode != mode:
-            self._regulation_mode, self._regulation_drop_k = mode, 0.0
+            self._regulation_mode = mode
+            self._reset_regulation_state()
         if room_c is None or not self.settings.get(CONF_SETPOINT_REGULATION, True):
-            self._regulation_drop_k = 0.0
+            self._reset_regulation_state()
             return target_c
         ac_c = _attr_float(climate, "current_temperature")
         if ac_c is not None:
             self._regulation_drop_k = 0.0
-            offset = max((ac_c - room_c) if heat else (room_c - ac_c), 0.0)
+            raw_offset = max((ac_c - room_c) if heat else (room_c - ac_c), 0.0)
+            if self._regulation_smoothed_offset_k is None:
+                offset = raw_offset
+                self._regulation_offset_t = now
+            elif self._regulation_offset_t is None or now - self._regulation_offset_t >= 0.5 * SAMPLE_INTERVAL_S:
+                offset = (1.0 - REGULATION_OFFSET_ALPHA) * self._regulation_smoothed_offset_k + REGULATION_OFFSET_ALPHA * raw_offset
+                self._regulation_offset_t = now
+            else:
+                offset = self._regulation_smoothed_offset_k
+            self._regulation_smoothed_offset_k = offset
         else:
+            self._regulation_smoothed_offset_k = None
+            self._regulation_offset_t = None
             offset = self._power_fallback_offset(climate, target_c, room_c, now, heat=heat)
         self._regulation_offset_k = round(offset, 2)
         return target_c + offset if heat else target_c - offset
@@ -555,7 +597,8 @@ class AcMixin:
 
         After the AC has been in the mode for REGULATION_MIN_HOLD_MIN, with the room still beyond its threshold and the
         power below RUNNING_MIN_KW (fan only), the offset grows by one device step per tick, up to the device limit.
-        When the compressor runs, or the room reaches the threshold, it shrinks by one step per tick.
+        Once the compressor runs while the room still needs cooling or heating, the offset holds steady instead of
+        stepping back up and causing sawtooth cycling. It shrinks by one step per tick once the room reaches threshold.
         """
         mode = "heat" if heat else "cool"
         step = self._device_step(climate) or 1.0
@@ -573,7 +616,7 @@ class AcMixin:
             if climate.state == mode and held_min >= REGULATION_MIN_HOLD_MIN and needs_more and not compressor_runs:
                 self._regulation_drop_k = min(self._regulation_drop_k + step, max_drop)
                 self._regulation_stepped_s = now
-            elif self._regulation_drop_k > 0.0 and (compressor_runs or not needs_more):
+            elif self._regulation_drop_k > 0.0 and not needs_more:
                 self._regulation_drop_k = max(self._regulation_drop_k - step, 0.0)
                 self._regulation_stepped_s = now
         return self._regulation_drop_k
@@ -621,12 +664,12 @@ class AcMixin:
             if not self._group_start_ok(now):
                 return True
             self._record_group_start(now)
-            await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "heat"}, blocking=True)
-            self._state_changed_at = now
-            self._last_sent_min = now / 60.0
-            self._last_written_mode = "heat"
+            if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "heat"}, blocking=True):
+                self._state_changed_at = now
+                self._last_sent_min = now / 60.0
+                self._last_written_mode = "heat"
         heat_setpoint = self._regulated_setpoint(climate, self._heat_on_below_c, self._rooms_median(), now, heat=True)
-        await self._write_setpoint(climate_id, climate, heat_setpoint, now)
+        await self._write_setpoint(climate_id, climate, heat_setpoint, now, apply_deadband=True)
         return False
 
     async def _drive_coil_dry(self, climate_id: str, climate: State, now: float) -> bool:
@@ -646,8 +689,6 @@ class AcMixin:
             now_min = now / 60.0
             drying = coil_dry_due(self._was_cooling, now_cooling, self._dry_started_min, now_min)
             if drying:
-                if self._dry_started_min is None:
-                    self._dry_started_min = now_min
                 if climate.state != "dry":
                     # A dry start runs the compressor, so it waits for the group clock like a cool start.
                     if not self._group_start_ok(now):
@@ -655,17 +696,27 @@ class AcMixin:
                         self._was_cooling = now_cooling
                         return False
                     self._record_group_start(now)
-                    self._coil_dry_sent = True
-                    await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "dry"}, blocking=True)
-                    self._last_written_mode = "dry"
-                handled = True
-            elif self._dry_started_min is not None:
-                self._dry_started_min = None
-                if climate.state == "dry":
-                    await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "off"}, blocking=True)
-                    self._last_written_mode = "off"
-                    self._coil_dry_sent = False
+                    if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "dry"}, blocking=True):
+                        if self._dry_started_min is None:
+                            self._dry_started_min = now_min
+                        self._coil_dry_sent = True
+                        self._last_sent_min = now_min
+                        self._last_written_mode = "dry"
+                        handled = True
+                else:
+                    if self._dry_started_min is None:
+                        self._dry_started_min = now_min
                     handled = True
+            elif self._dry_started_min is not None:
+                if climate.state == "dry":
+                    if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "off"}, blocking=True):
+                        self._dry_started_min = None
+                        self._last_sent_min = now_min
+                        self._last_written_mode = "off"
+                        self._coil_dry_sent = False
+                        handled = True
+                else:
+                    self._dry_started_min = None
         self._was_cooling = now_cooling
         return handled
 
@@ -689,24 +740,24 @@ class AcMixin:
                         result["second_ac"] = "waiting for restart delay"
                         return
                     self._record_group_start(now)
-                    self._second_ac_commanded_on = True
-                    await self._send("climate", "set_hvac_mode", {"entity_id": climate_2_id, "hvac_mode": "cool"}, blocking=True)
-                    self._last_start_min["climate_2"] = now / 60.0
-                    self._second_changed_at = now
-                    result["second_ac"] = "driven"
+                    if await self._send("climate", "set_hvac_mode", {"entity_id": climate_2_id, "hvac_mode": "cool"}, blocking=True):
+                        self._second_ac_commanded_on = True
+                        self._last_start_min["climate_2"] = now / 60.0
+                        self._second_changed_at = now
+                        result["second_ac"] = "driven"
                 else:
                     result["second_ac"] = "waiting to stagger"
-            current = second.attributes.get("temperature")
-            if current is None or float(current) != float(action.setpoint_c):
-                await self._send(
+            current = _attr_float(second, "temperature")
+            if current is None or current != float(action.setpoint_c):
+                if await self._send(
                     "climate", "set_temperature", {"entity_id": climate_2_id, "temperature": action.setpoint_c}, blocking=True
-                )
-                result["second_ac"] = "driven"
+                ):
+                    result["second_ac"] = "driven"
         elif action.mode is Mode.OFF and second.state != "off":
-            await self._send("climate", "set_hvac_mode", {"entity_id": climate_2_id, "hvac_mode": "off"}, blocking=True)
-            self._second_ac_commanded_on = False
-            self._second_changed_at = now
-            result["second_ac"] = "driven"
+            if await self._send("climate", "set_hvac_mode", {"entity_id": climate_2_id, "hvac_mode": "off"}, blocking=True):
+                self._second_ac_commanded_on = False
+                self._second_changed_at = now
+                result["second_ac"] = "driven"
 
     def _compressor_group(self) -> str | None:
         """The compressor group name, or None when the entry has no group. A blank name counts as no group."""
