@@ -6,9 +6,9 @@
   </defs>
   <path d="M90 190 V24" marker-end="url(#to)"/>
   <path d="M90 190 H680" marker-end="url(#to)"/>
-  <path d="M320 190 V150" stroke="#d9d5cc"/>
-  <path d="M440 190 V70" stroke="#d9d5cc"/>
-  <path d="M90 70 H440" stroke="#d9d5cc"/>
+  <path d="M320 190 V150" stroke="rgba(0, 0, 0, 0.12)"/>
+  <path d="M440 190 V70" stroke="rgba(0, 0, 0, 0.12)"/>
+  <path d="M90 70 H440" stroke="rgba(0, 0, 0, 0.12)"/>
   <path d="M200 190 V196"/>
   <polyline points="90,150 320,150 440,70 660,70" stroke="#4b3fbf"/>
   <text stroke="none" x="78" y="155" font-size="13" fill="#16171d" text-anchor="end">target</text>
