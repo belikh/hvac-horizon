@@ -2,6 +2,24 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.10.0 (2026-12-22)
+
+- **Config & Options Flow UX.** Reorganised settings into 9 clear, non-overlapping categories with collapsible HA
+  sections (auto-expanded when configured or errored), a live room status summary on Setup and Configure menus,
+  box-mode numeric inputs, room dropdown (`ConfigEntrySelector`) for linked peers, readable schedule/fleet removal
+  labels, widened motion/occupancy/presence sensor picking, and one-click opt-in setup detection that eliminates
+  silent saving of unselected area sensors in Configure.
+- **Entities, Icons, Services & Copy.** Fixed doubled area/device names on newly created entities and migrated
+  `DeviceInfo` to the HA 2026.12 `suggested_area` keyword argument; exposed 14 closed-set status sensors as
+  translated `ENUM` sensors (keeping raw states intact for automations); achieved 100% `icons.json` coverage with
+  state-specific icons; and polished entity names, service labels/descriptions, repair issues, model update
+  guidance, and room-titled notifications in plain Australian English.
+- **Room Intelligence & Forecast Accuracy Panel.** Replaced the minimal backtest table with a responsive,
+  HA-native dashboard featuring a multi-room overview grid, live room telemetry and plain-English explanations,
+  conditional alert banners with interactive Accept/Dismiss controls for model update suggestions, 4 KPI cards
+  with expandable thermal model parameters (`k`/`c`/`g`), an inline SVG Predicted vs Measured accuracy chart, and
+  actionable empty/learning states.
+
 ## 0.9.0 (2026-12-21)
 
 - **Learning and backfill integrity.** Recorder backfill now fetches climate `hvac_mode` history (skipping
