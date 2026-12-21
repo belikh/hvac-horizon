@@ -66,9 +66,27 @@ def _step_temperature(fit: Fit, temp_c: float, outdoor_c: float, running_power_k
     return temp_c + rate * phi
 
 
-def _lowest_outdoor(series: Callable[[float], float], horizon_min: float, every_min: float = 30.0) -> float:
-    """The lowest series value over the first `horizon_min` minutes, sampled every `every_min`."""
-    return min(series(i * every_min) for i in range(int(horizon_min // every_min) + 1))
+def _best_equilibrium_c(
+    fit: Fit,
+    outdoor_c: float,
+    running_power_kw: float,
+    horizon_min: float,
+    outdoor_series: Callable[[float], float] | None,
+    fit_at: Callable[[float, float], Fit] | None,
+    every_min: float = 30.0,
+) -> float:
+    """Lowest equilibrium temperature reached across the horizon, evaluating time-varying outdoor and fit terms."""
+    if outdoor_series is None and fit_at is None:
+        return _equilibrium_c(fit, outdoor_c, running_power_kw)
+    best = math.inf
+    for i in range(int(horizon_min // every_min) + 1):
+        minute = i * every_min
+        outdoor = outdoor_c if outdoor_series is None else outdoor_series(minute)
+        step_fit = fit if fit_at is None else fit_at(minute, outdoor)
+        if step_fit.c <= 0:
+            continue
+        best = min(best, _equilibrium_c(step_fit, outdoor, running_power_kw))
+    return best
 
 
 def price_at(slots: list[PriceSlot], minute: float) -> float | None:
@@ -108,7 +126,7 @@ def forecast(
         return Forecast(True, 0.0, 0.0, 0.0, math.nan, "already at or below setpoint")
 
     t_eq = _equilibrium_c(fit, outdoor_c, running_power_kw)
-    best_eq = t_eq if outdoor_series is None else _equilibrium_c(fit, _lowest_outdoor(outdoor_series, horizon_min), running_power_kw)
+    best_eq = _best_equilibrium_c(fit, outdoor_c, running_power_kw, horizon_min, outdoor_series, varying)
     if best_eq >= target_c:
         return Forecast(
             False, None, None, None, t_eq,

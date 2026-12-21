@@ -70,10 +70,10 @@ NON_COOL_MODES = (HEAT_MODE, DRY_MODE, "fan_only")  # AC modes whose running pow
 
 
 def _interval_kind(a: Entry, b: Entry, kw: float) -> str:
-    """Label one interval: "off" (no AC power), "cool", "heat", "dry" or "other" (fan only).
+    """Label one interval: "off" (no AC power), "cool", "heat", "dry" or "other" (fan only or unavailable mode).
 
-    An interval with AC power counts as cooling when neither reading is in a non-cool mode. A reading with no
-    mode (older stored records) counts as cool. Heat and dry intervals have their own labels.
+    An interval with AC power counts as cooling when neither reading is in a non-cool or unavailable mode. A reading
+    with no mode (legacy stored records) still counts as cool; recorder backfill always passes climate mode history.
     """
     if kw <= 0:
         return "off"
@@ -82,7 +82,7 @@ def _interval_kind(a: Entry, b: Entry, kw: float) -> str:
         return "heat"
     if DRY_MODE in modes:
         return "dry"
-    if "fan_only" in modes:
+    if "fan_only" in modes or "unavailable" in modes or "unknown" in modes:
         return "other"
     return "cool"
 
@@ -108,7 +108,7 @@ def samples_from_entries(entries: list[Entry]) -> list[Sample]:
 
 
 def heat_pairs_from_entries(entries: list[Entry]) -> list[tuple[Sample, float]]:
-    """Like samples_from_entries, with the heater output in percent during each interval (from the first reading)."""
+    """Like samples_from_entries, with the heater output in percent during each interval (from the second reading)."""
     ordered = sorted(entries, key=lambda e: e.t)
     out: list[tuple[Sample, float]] = []
     for a, b in zip(ordered, ordered[1:]):
@@ -127,7 +127,7 @@ def heat_pairs_from_entries(entries: list[Entry]) -> list[tuple[Sample, float]]:
             solar_kw=a.solar_kw,
             humidity_pct=a.room_humidity_pct,
         )
-        out.append((sample, a.heat_pct or 0.0))
+        out.append((sample, b.heat_pct or 0.0))
     return out
 
 
@@ -137,7 +137,7 @@ def mode_samples_from_entries(entries: list[Entry], kind: str) -> list[Sample]:
     out: list[Sample] = []
     for a, b in zip(ordered, ordered[1:]):
         gap = b.t - a.t
-        if abs(gap - STEP_S) > TOLERANCE_S or (a.heat_pct or 0.0) > 0:
+        if abs(gap - STEP_S) > TOLERANCE_S or (b.heat_pct or 0.0) > 0:
             continue
         kw = _interval_power_kw(a, b)
         if _interval_kind(a, b, kw) == kind:
@@ -174,7 +174,7 @@ def room_samples_from_entries(entries: list[Entry]) -> list[RoomSample]:
         if _interval_kind(a, b, ac_kw) not in ("off", "cool"):
             continue
         second = _running_kw(a.power_2_w) if a.power_2_w is not None else 0.0
-        heater_on = 1.0 if (a.heat_pct or 0.0) > 0 else 0.0
+        heater_on = 1.0 if (b.heat_pct or 0.0) > 0 else 0.0
         out.append(
             RoomSample(
                 minutes=gap / 60.0,
@@ -246,15 +246,15 @@ MIN_CYCLE_SAMPLES = 36  # three hours of 5-minute samples per state
 MIN_CYCLES = 3  # distinct AC-on runs
 
 
-def _resample_states(points: list[tuple[float, float]], start: float, end: float, step: float = STEP_S) -> list[tuple[float, float | None]]:
+def _resample_states(points: list[tuple[float, float | None]], start: float, end: float, step: float = STEP_S) -> list[tuple[float, float | None]]:
     """Last known value on a fixed grid. `points` are (time, value) state changes in any order.
 
-    Each grid time takes the most recent state at or before it. Grid times before the first state get None.
-
+    Each grid time takes the most recent state at or before it. Grid times before the first state, or after a
+    None (sensor outage), get None.
     """
     if step <= 0 or end < start:
         raise ValueError("step must be positive and end must not precede start")
-    ordered = sorted(points)
+    ordered = sorted(points, key=lambda pt: pt[0])
     out: list[tuple[float, float | None]] = []
     i = 0
     last: float | None = None
@@ -268,35 +268,62 @@ def _resample_states(points: list[tuple[float, float]], start: float, end: float
     return out
 
 
+def _resample_text(points: list[tuple[float, str | None]], start: float, end: float, step: float = STEP_S) -> list[tuple[float, str | None]]:
+    """Last known text state (e.g. climate hvac_mode) on a fixed grid."""
+    if step <= 0 or end < start:
+        raise ValueError("step must be positive and end must not precede start")
+    ordered = sorted(points, key=lambda pt: pt[0])
+    out: list[tuple[float, str | None]] = []
+    i = 0
+    last: str | None = None
+    t = start
+    while t <= end:
+        while i < len(ordered) and ordered[i][0] <= t:
+            last = ordered[i][1]
+            i += 1
+        out.append((t, last))
+        t += step
+    return out
+
+
 def entries_from_history(
-    rooms: list[list[tuple[float, float]]],
-    outdoor: list[tuple[float, float]],
-    power: list[tuple[float, float]],
+    rooms: list[list[tuple[float, float | None]]],
+    outdoor: list[tuple[float, float | None]],
+    power: list[tuple[float, float | None]],
     start: float,
     end: float,
     step: float = STEP_S,
+    modes: list[tuple[float, str | None]] | None = None,
 ) -> list[Entry]:
     """Readings on the fixed grid from recorder histories, for the grid times where every input has a value.
 
     `rooms` is one history per room sensor. The room value is the median of the sensors that have a value.
-    Power and outdoor values are taken as recorded. Grid times missing any input are skipped.
+    Power and outdoor values are taken as recorded. When `modes` is given, grid times with missing, unavailable
+    or unknown mode are skipped so unlabelled running intervals never pollute cooling fits.
     """
     if not rooms:
         return []
     room_grids = [_resample_states(points, start, end, step) for points in rooms]
     outdoor_grid = _resample_states(outdoor, start, end, step)
     power_grid = _resample_states(power, start, end, step)
+    mode_grid = None if modes is None else _resample_text(modes, start, end, step)
     out: list[Entry] = []
     for idx, (t, out_v) in enumerate(outdoor_grid):
-        if out_v is None or power_grid[idx][1] is None:
+        power_v = power_grid[idx][1]
+        if out_v is None or power_v is None:
             continue
+        mode_v: str | None = None
+        if mode_grid is not None:
+            mode_v = mode_grid[idx][1]
+            if mode_v is None or mode_v in ("unavailable", "unknown"):
+                continue
         room_values = [grid[idx][1] for grid in room_grids if grid[idx][1] is not None]
         if not room_values:
             continue
         room_values.sort()
         mid = len(room_values) // 2
         room_c = room_values[mid] if len(room_values) % 2 else (room_values[mid - 1] + room_values[mid]) / 2
-        out.append(Entry(t=t, room_c=room_c, outdoor_c=out_v, power_w=power_grid[idx][1]))
+        out.append(Entry(t=t, room_c=room_c, outdoor_c=out_v, power_w=power_v, mode=mode_v))
     return out
 
 

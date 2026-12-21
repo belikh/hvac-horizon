@@ -17,6 +17,7 @@ from .const import (
     DEFAULT_HEATER_KD,
     DEFAULT_HEATER_KI,
     DEFAULT_HEATER_KP,
+    FIT_EVERY_N_SAMPLES,
     KEEP_DAYS,
 )
 from custom_components.hvac_horizon.engine.fleet import COOL, HEAT, calibrate_rates
@@ -40,6 +41,7 @@ from custom_components.hvac_horizon.room_model.tpi import (
     TpiFit,
     adjust_cool_gain,
     adjust_heat_gain,
+    decay_gain,
     learn_heat_rate,
     learn_passive_rates,
     learn_room_rates,
@@ -125,17 +127,31 @@ class LearningMixin:
             return
         self._device_rates.update(calibrate_rates(fleet_samples_from_entries(self._entries), devices))
 
+    def _tpi_is_active(self) -> bool:
+        """True when self._tpi is valid (c > 0) and does not perform materially worse than self._fit."""
+        if self._tpi is None or self._tpi.c <= 0:
+            return False
+        if (
+            self._fit is not None
+            and self._fit.c > 0
+            and self._tpi.residual_k_per_h is not None
+            and self._fit.residual_k_per_h is not None
+            and self._tpi.residual_k_per_h > self._fit.residual_k_per_h * 1.05
+        ):
+            return False
+        return True
+
     def _active_fit(self) -> Fit | None:
         """The room model for the forecast: the fitted rates with the online cooling gain, else the single-device fit."""
         if not self.has_ac:
             return None  # a room with no AC has no cooling model
-        if self._tpi is not None:
+        if self._tpi_is_active():
             return self._tpi.to_fit(self._auto_tpi_gain)
         return self._fit
 
     def _learn_cool_gain(self) -> None:
         """Move the cool gain toward the value that predicts the last interval. Cool mode, same setpoint, AC running."""
-        if self._tpi is None or len(self._entries) < 2:
+        if not self._tpi_is_active() or len(self._entries) < 2:
             return
         a, b = self._entries[-2], self._entries[-1]
         pairs = samples_from_entries([a, b])
@@ -209,10 +225,7 @@ class LearningMixin:
             self._corrections = self._keep("corrections", None)
         elif active is not None:
             self._corrections = learn_corrections(samples_from_entries(self._entries), active)
-            if self._corrections is None:
-                self._kept.pop("corrections", None)
-            else:
-                self._keep("corrections", self._corrections)
+            self._keep("corrections", self._corrections)
 
     def _recent_samples(self, samples: list[Sample]) -> tuple[list[Sample], int]:
         """The samples of the last RECENT_FIT_DAYS when they alone give a fit, else every sample. Returns the days used.
@@ -243,6 +256,7 @@ class LearningMixin:
             self._tpi = learn_room_rates(samples) if self.has_ac else learn_passive_rates(samples)
         except NotEnoughData:
             self._tpi = None
+        tpi_fresh = self._tpi is not None
         self._tpi = self._keep("tpi", self._tpi)
         self._heat_rate = None
         if self._tpi is not None:
@@ -250,7 +264,14 @@ class LearningMixin:
                 self._heat_rate = learn_heat_rate(heat_pairs_from_entries(self._entries), self._tpi.k, self._tpi.g)
             except NotEnoughData:
                 self._heat_rate = None
+        heat_fresh = self._heat_rate is not None
         self._heat_rate = self._keep("heat_rate", self._heat_rate)
+        # Gently pull online gains back toward 1.0 on scheduled hourly refits (not on load or fit retries).
+        if getattr(self, "_store_loaded", False) and getattr(self, "_samples_since_fit", 0) >= FIT_EVERY_N_SAMPLES:
+            if tpi_fresh:
+                self._auto_tpi_gain = decay_gain(self._auto_tpi_gain)
+            if heat_fresh:
+                self._auto_heat_gain = decay_gain(self._auto_heat_gain)
         self._backtest_runs = []
         self._fit = None
         if not self.has_ac:

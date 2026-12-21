@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import math
 from collections import deque
 from typing import Any
@@ -37,11 +38,13 @@ class StoreMixin:
     _forecast_error_min: float | None
     _heater_commanded_on: bool | None
     _heater_gains: dict[str, float] | None
+    _heater_stopped_min: float | None
     _heater_switch_driven: str | None
+    _in_band_min: float
     _inhibit_until_min: float | None
     _kept: kept.Kept
     _kept_used: set[str]
-    _last_power_w: float
+    _last_power_w: float | None
     _power_samples: deque[tuple[float, float]]
     _last_t: float
     _last_written_mode: str | None
@@ -50,6 +53,7 @@ class StoreMixin:
     _loaded_at: float
     _locked: bool
     _report: dict[str, Any]
+    _reset_generation: int
     _samples_since_fit: int
     _saved_commanded: dict[str, Any]
     _second_ac_commanded_on: bool
@@ -66,8 +70,11 @@ class StoreMixin:
     _timed_duration_min: float
     _timed_preset: str | None
     _timed_started_min: float | None
+    _total_min: float
     _user_mode: str
     _user_off: bool
+    _valid_s_at_sample: float
+    _valid_s_total: float
     _valve_commanded_pct: float
     _valve_driven: str | None
     _ws_at_sample: float
@@ -76,7 +83,7 @@ class StoreMixin:
     hass: HomeAssistant
 
     async def async_backfill_from_recorder(self, days: float = 10.0) -> int:
-        """Learn from history the recorder already holds: room, outdoor and power states on the 5-minute grid.
+        """Learn from history the recorder already holds: room, outdoor, power and climate mode states on the 5-minute grid.
 
         Runs the database read in the recorder's executor. Returns the number of readings added. If the
         recorder is not available, nothing is added and the integration keeps learning from live samples.
@@ -87,6 +94,7 @@ class StoreMixin:
         except ImportError:
             return 0
 
+        generation = getattr(self, "_reset_generation", 0)
         now = dt_util.utcnow()
         start = now - timedelta(days=days)
         room_ids = list(self.settings[CONF_ROOM_SENSORS])
@@ -94,7 +102,8 @@ class StoreMixin:
         power_id = self.settings.get(CONF_POWER)
         if not power_id:
             return 0  # the history of the AC's power is what the readings are built from
-        entity_ids = room_ids + [outdoor_id, power_id]
+        climate_id = self._ac_id if self.has_ac else None
+        entity_ids = room_ids + [outdoor_id, power_id] + ([climate_id] if climate_id else [])
         try:
             states = await get_instance(self.hass).async_add_executor_job(
                 lambda: get_significant_states(
@@ -106,24 +115,65 @@ class StoreMixin:
             _LOGGER.debug("recorder history not available for backfill", exc_info=True)
             return 0
 
-        def points(entity: str) -> list[tuple[float, float]]:
-            out = []
+        # A reset_learning() during the recorder read invalidates this backfill result.
+        if getattr(self, "_reset_generation", 0) != generation:
+            return 0
+
+        def points(entity: str) -> list[tuple[float, float | None]]:
+            out: list[tuple[float, float | None]] = []
             for st in states.get(entity, []):
                 try:
-                    out.append((st.last_changed.timestamp(), float(st.state)))
-                except (ValueError, TypeError, AttributeError):
+                    ts = st.last_changed.timestamp()
+                except AttributeError:
                     continue
+                try:
+                    out.append((ts, float(st.state)))
+                except (ValueError, TypeError):
+                    out.append((ts, None))
             return out
 
+        def mode_points(entity: str) -> list[tuple[float, str | None]]:
+            out: list[tuple[float, str | None]] = []
+            for st in states.get(entity, []):
+                try:
+                    ts = st.last_changed.timestamp()
+                    raw = st.state
+                except AttributeError:
+                    continue
+                out.append((ts, None if not isinstance(raw, str) or raw in ("unavailable", "unknown") else raw))
+            return out
+
+        start_ts = start.timestamp()
+        now_ts = now.timestamp()
+        if self._entries:
+            anchor = self._entries[-1].t
+            offset = (start_ts - anchor) % SAMPLE_INTERVAL_S
+            aligned_start = start_ts + (SAMPLE_INTERVAL_S - offset if offset > 0 else 0.0)
+        else:
+            aligned_start = start_ts
+        if aligned_start > now_ts:
+            return 0
+
         rooms = [points(e) for e in room_ids]
+        modes = None if climate_id is None else mode_points(climate_id)
         built = entries_from_history(
             rooms, points(outdoor_id), points(power_id),
-            start.timestamp(), now.timestamp(),
+            aligned_start, now_ts, modes=modes,
         )
         if not built:
             return 0
-        known = {round(e.t / SAMPLE_INTERVAL_S) for e in self._entries}
-        added = [e for e in built if round(e.t / SAMPLE_INTERVAL_S) not in known]
+        existing_times = sorted(e.t for e in self._entries)
+        half_step = SAMPLE_INTERVAL_S / 2.0
+        added: list[Entry] = []
+        for entry_item in built:
+            pos = bisect.bisect_left(existing_times, entry_item.t)
+            too_close = (pos > 0 and entry_item.t - existing_times[pos - 1] < half_step) or (
+                pos < len(existing_times) and existing_times[pos] - entry_item.t < half_step
+            )
+            if not too_close:
+                added.append(entry_item)
+        if not added:
+            return 0
         self._entries = sorted(self._entries + added, key=lambda e: e.t)[-MAX_ENTRIES:]
         self._refit()
         self._store.async_delay_save(self._save_payload, 0)
@@ -132,10 +182,12 @@ class StoreMixin:
     def start_power_tracking(self) -> None:
         """Integrate the power sensor between samples, so each sample gets a true interval mean."""
         now = dt_util.utcnow().timestamp()
-        self._last_power_w = self._ac_power_w() or 0.0
+        self._last_power_w = self._ac_power_w()
         self._last_t = now
         self._ws_total = 0.0
         self._ws_at_sample = 0.0
+        self._valid_s_total = 0.0
+        self._valid_s_at_sample = 0.0
         self._t_at_sample = now
         entity = self.settings.get(CONF_POWER)
         if not entity:
@@ -149,8 +201,8 @@ class StoreMixin:
             new_value = _float(event.data.get("new_state"))
             changed_at = dt_util.utcnow().timestamp()
             self._accumulate(changed_at)
+            self._last_power_w = new_value
             if new_value is not None:
-                self._last_power_w = new_value
                 # The compressor check reads the last AC_FAILURE_WINDOW_MIN, so one sample at or before its start is kept.
                 self._power_samples.append((changed_at, new_value))
                 while len(self._power_samples) >= 2 and self._power_samples[1][0] <= changed_at - AC_FAILURE_WINDOW_MIN * 60.0:
@@ -159,19 +211,23 @@ class StoreMixin:
         self.entry.async_on_unload(async_track_state_change_event(self.hass, [entity], _changed))
 
     def _accumulate(self, now: float) -> None:
-        self._ws_total += self._last_power_w * (now - self._last_t)
+        dt = now - self._last_t
+        if self._last_power_w is not None and dt > 0:
+            self._ws_total += self._last_power_w * dt
+            self._valid_s_total += dt
         self._last_t = now
 
     def _take_interval_mean(self, now: float) -> float | None:
-        """Mean power in watts since the previous sample, or None when no time has passed."""
+        """Mean power in watts over valid time since the previous sample, or None when no valid time elapsed."""
         self._accumulate(now)
-        dt = now - self._t_at_sample
-        if dt <= 0:
-            return None
-        mean = (self._ws_total - self._ws_at_sample) / dt
+        valid_dt = self._valid_s_total - self._valid_s_at_sample
+        ws_delta = self._ws_total - self._ws_at_sample
         self._ws_at_sample = self._ws_total
+        self._valid_s_at_sample = self._valid_s_total
         self._t_at_sample = now
-        return mean
+        if valid_dt <= 0:
+            return None
+        return ws_delta / valid_dt
 
     async def async_load(self) -> None:
         # A damaged field takes its default, so one bad value does not keep the entry from loading.
@@ -225,6 +281,11 @@ class StoreMixin:
         }
         self._outdoor_bias = OutdoorBias.from_dict(data.get("outdoor_bias"))
         self._kept = kept.from_store(data.get("kept_models"))
+        in_band = _stored_number(data.get("in_band_min"))
+        total_min = _stored_number(data.get("total_min"))
+        self._total_min = total_min if total_min is not None and total_min >= 0.0 else 0.0
+        self._in_band_min = min(in_band if in_band is not None and in_band >= 0.0 else 0.0, self._total_min)
+        self._heater_stopped_min = _stored_number(data.get("heater_stopped_min"))
         self._refit()
         self._store_loaded = True
 
@@ -234,6 +295,10 @@ class StoreMixin:
 
     def reset_learning(self) -> None:
         """Forget the stored samples and the fit. The next cycles start learning again."""
+        self._reset_generation = getattr(self, "_reset_generation", 0) + 1
+        task = getattr(self, "_backfill_task", None)
+        if task is not None and not task.done():
+            task.cancel()
         self._entries = []
         self._fit = None
         self._tpi = None
@@ -261,6 +326,7 @@ class StoreMixin:
         return {
             "setpoint": self._last_written_setpoint,
             "mode": self._last_written_mode,
+            "mode_written_at": self._mode_written_at if math.isfinite(self._mode_written_at) else None,
             "heater_on": self._heater_commanded_on,
             "heater_switch": self._heater_switch_driven,
             "switches_on": sorted(self._switches_on),
@@ -277,7 +343,8 @@ class StoreMixin:
         self._last_written_setpoint = _stored_number(setpoint)
         mode = stored.get("mode")
         self._last_written_mode = mode if isinstance(mode, str) else None
-        self._mode_written_at = math.inf  # the write was before this start, so the AC's state time cannot be compared with it
+        mode_written_at = _stored_number(stored.get("mode_written_at"))
+        self._mode_written_at = mode_written_at if mode_written_at is not None else math.inf
         heater_on = stored.get("heater_on")
         self._heater_commanded_on = bool(heater_on) if heater_on is not None else None
         switch = stored.get("heater_switch")
@@ -323,6 +390,9 @@ class StoreMixin:
             "device_rates": self._device_rates,
             "outdoor_bias": self._outdoor_bias.to_dict(),
             "kept_models": kept.to_store(self._kept),
+            "in_band_min": self._in_band_min,
+            "total_min": self._total_min,
+            "heater_stopped_min": self._heater_stopped_min,
         }
 
     async def async_shutdown_store(self) -> None:

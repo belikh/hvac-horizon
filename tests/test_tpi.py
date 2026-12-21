@@ -13,6 +13,7 @@ from custom_components.hvac_horizon.room_model.tpi import (
     TpiFit,
     adjust_cool_gain,
     adjust_heat_gain,
+    decay_gain,
     heat_up_minutes,
     learn_heat_rate,
     learn_room_rates,
@@ -76,6 +77,33 @@ class LearnRoomRatesTests(unittest.TestCase):
         self.assertTrue(result.reachable)
         self.assertIsNotNone(result.minutes)
 
+    def test_drops_mad_outliers_on_off_and_on_stages(self):
+        import random
+
+        rng = random.Random(9)
+        clean = [Sample(s.minutes, s.temp_c, s.temp_next_c + rng.gauss(0, 0.01), s.outdoor_c, s.power_kw) for s in simulate(400)]
+        base = learn_room_rates(clean)
+        poisoned = list(clean)
+        for idx in range(5, 400, 40):  # mix of off and on spikes (+4 K)
+            s = poisoned[idx]
+            poisoned[idx] = Sample(s.minutes, s.temp_c, s.temp_next_c + 4.0, s.outdoor_c, s.power_kw)
+        result = learn_room_rates(poisoned)
+        self.assertGreaterEqual(result.outliers_dropped, 8)
+        self.assertAlmostEqual(result.k, base.k, delta=0.03)
+        self.assertAlmostEqual(result.c, base.c, delta=0.08)
+        self.assertEqual(result.to_fit().outliers_dropped, result.outliers_dropped)
+
+    def test_rejects_non_positive_cooling_effect(self):
+        # Room warms faster while AC runs than when off -> raw c <= 0, must raise instead of returning c=0.
+        samples = []
+        for i in range(60):
+            on = i % 2 == 0
+            outdoor = 28.0 + 4.0 * math.sin(i / 5.0)
+            nxt = 25.0 + (0.3 * (outdoor - 25.0) + (0.5 if on else 0.0)) * (5 / 60)
+            samples.append(Sample(5.0, 25.0, nxt, outdoor, 1.0 if on else 0.0))
+        with self.assertRaises(NotEnoughData):
+            learn_room_rates(samples)
+
 
 class AdjustCoolGainTests(unittest.TestCase):
     TPI = TpiFit(k=K, g=G, c=C, samples_off=100, samples_on=100)
@@ -106,6 +134,20 @@ class AdjustCoolGainTests(unittest.TestCase):
         fitted = self.TPI.to_fit(0.5)
         self.assertEqual((fitted.k, fitted.g), (K, G))
         self.assertAlmostEqual(fitted.c, C * 0.5)
+
+    def test_noise_within_deadband_and_low_power_leave_cool_gain_unchanged(self):
+        predicted_with_gain_one = 26.0 + (K * 4 + G) * 5 / 60 - C * 1.0 * 5 / 60
+        self.assertEqual(adjust_cool_gain(1.0, self.interval(predicted_with_gain_one + 0.02), self.TPI), 1.0)
+        self.assertEqual(adjust_cool_gain(1.0, self.interval(predicted_with_gain_one - 0.02), self.TPI), 1.0)
+        # 0.25 kW * 1.4 * 5/60 = 0.029 K < MIN_AC_DROP_K (0.05 K)
+        self.assertEqual(adjust_cool_gain(1.0, self.interval(30.0, power_kw=0.25), self.TPI), 1.0)
+
+    def test_decay_gain_pulls_drifted_gain_toward_one(self):
+        self.assertGreater(decay_gain(0.6), 0.6)
+        self.assertLess(decay_gain(0.6), 1.0)
+        self.assertLess(decay_gain(1.4), 1.4)
+        self.assertGreater(decay_gain(1.4), 1.0)
+        self.assertEqual(decay_gain(1.0), 1.0)
 
 
 if __name__ == "__main__":
@@ -181,6 +223,11 @@ class HeatGainTests(unittest.TestCase):
         self.assertEqual(adjust_heat_gain(1.0, self.heating_sample(0.25, power_kw=1.0), 50.0, heat_rate=4.0, k=0.0, g=0.0), 1.0)
         self.assertEqual(adjust_heat_gain(1.0, self.heating_sample(0.25), 0.0, heat_rate=4.0, k=0.0, g=0.0), 1.0)
 
+    def test_noise_within_deadband_leaves_heat_gain_unchanged(self):
+        # 4 K/h at 50% duty for 5 min predicts 0.1667 K. A 0.02 K deviation stays inside MIN_GAIN_ERROR_K (0.03 K).
+        predicted = 4.0 * 0.5 * (5 / 60)
+        self.assertEqual(adjust_heat_gain(1.0, self.heating_sample(predicted + 0.02), 50.0, heat_rate=4.0, k=0.0, g=0.0), 1.0)
+
 
 def test_tpi_on_percent_follows_the_vt_heat_rule():
     # coef_int * (target - room) + coef_ext * (target - outdoor), in percent.
@@ -208,6 +255,8 @@ def test_max_on_percent_caps_the_tpi_output():
         (0.2, 24.4, 0.5, 0.3, False),  # rising but inside the high threshold
         (-0.2, 24.4, 0.5, 0.3, True),  # falling, 0.4 above target, low 0.3: forced off
         (-0.2, 24.2, 0.5, 0.3, False),  # falling, inside the low threshold
+        (0.0, 24.6, 0.5, 0.3, True),  # flat, 0.6 above target (> high 0.5): forced off
+        (0.0, 24.4, 0.5, 0.3, False),  # flat, between low and high: stays enabled
         (None, 24.6, 0.5, 0.3, False),  # no previous tick: no trend, no threshold
         (0.2, 24.6, 0.0, 0.3, False),  # high at 0 disables the rule
         (0.2, 24.6, 0.5, 0.0, False),  # low at 0 disables the rule too

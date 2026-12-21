@@ -160,8 +160,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_register_accuracy_page(hass)
     coordinator = HorizonCoordinator(hass, entry)
     await coordinator.async_load()
-    # The recorder read takes minutes on a large database, so it runs beside setup. Unload cancels it.
-    entry.async_create_background_task(hass, coordinator.async_backfill_from_recorder(), f"{DOMAIN} recorder backfill")
+    # The recorder read takes minutes on a large database, so it runs beside setup. Unload or reset cancels it.
+    coordinator._backfill_task = entry.async_create_background_task(
+        hass, coordinator.async_backfill_from_recorder(), f"{DOMAIN} recorder backfill"
+    )
     coordinator.start_power_tracking()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
