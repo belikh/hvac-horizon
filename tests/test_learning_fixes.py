@@ -270,6 +270,13 @@ async def test_runtime_state_persistence_and_backward_compatibility():
     assert reloaded._heater_stopped_min == 12345.0
     assert reloaded._mode_written_at == 1700000123.0
 
+    # Corrupt store where in_band_min > total_min is clamped so compliance_score() never raises.
+    corrupt = _FakeCoordinator(BASE_SETTINGS)
+    corrupt._stored_data = {"in_band_min": 90.0, "total_min": 60.0}
+    await corrupt.async_load()
+    assert corrupt._in_band_min == 60.0
+    assert corrupt._total_min == 60.0
+
 
 @pytest.mark.asyncio
 async def test_backfill_fetches_mode_aligns_grid_and_guards_reset(monkeypatch):

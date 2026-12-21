@@ -282,9 +282,9 @@ class StoreMixin:
         self._outdoor_bias = OutdoorBias.from_dict(data.get("outdoor_bias"))
         self._kept = kept.from_store(data.get("kept_models"))
         in_band = _stored_number(data.get("in_band_min"))
-        self._in_band_min = in_band if in_band is not None and in_band >= 0.0 else 0.0
         total_min = _stored_number(data.get("total_min"))
         self._total_min = total_min if total_min is not None and total_min >= 0.0 else 0.0
+        self._in_band_min = min(in_band if in_band is not None and in_band >= 0.0 else 0.0, self._total_min)
         self._heater_stopped_min = _stored_number(data.get("heater_stopped_min"))
         self._refit()
         self._store_loaded = True
