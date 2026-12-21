@@ -4,64 +4,400 @@
       "minutes_to_setpoint": {
         "default": "mdi:timer-outline"
       },
+      "minutes_low": {
+        "default": "mdi:timer-minus-outline"
+      },
+      "minutes_high": {
+        "default": "mdi:timer-plus-outline"
+      },
+      "energy_kwh": {
+        "default": "mdi:lightning-bolt-outline"
+      },
       "cost": {
         "default": "mdi:cash"
       },
       "status": {
-        "default": "mdi:information-outline"
-      },
-      "forecast_error_min": {
-        "default": "mdi:chart-bell-curve"
-      },
-      "preset": {
-        "default": "mdi:tune-variant"
-      },
-      "forecast_mode": {
-        "default": "mdi:thermostat-auto"
+        "default": "mdi:information-outline",
+        "state": {
+          "learning": "mdi:school-outline",
+          "reachable": "mdi:check-circle-outline",
+          "unreachable": "mdi:alert-outline",
+          "at setpoint": "mdi:target",
+          "no input": "mdi:thermometer-alert",
+          "no running power yet": "mdi:flash-alert-outline"
+        }
       },
       "samples": {
         "default": "mdi:database-outline"
       },
+      "forecast_error_min": {
+        "default": "mdi:chart-bell-curve"
+      },
+      "day_type": {
+        "default": "mdi:weather-sunny",
+        "state": {
+          "hot": "mdi:weather-sunny-alert",
+          "warm": "mdi:weather-sunny",
+          "mild": "mdi:weather-partly-cloudy",
+          "cool": "mdi:weather-windy",
+          "cold": "mdi:snowflake"
+        }
+      },
+      "night_plan": {
+        "default": "mdi:weather-night",
+        "state": {
+          "pre-cool": "mdi:snowflake-thermometer",
+          "hold": "mdi:pause-circle-outline",
+          "none": "mdi:weather-night"
+        }
+      },
+      "precool_status": {
+        "default": "mdi:clock-fast"
+      },
       "daily_briefing": {
         "default": "mdi:text-box-outline"
       },
-      "pending": {
-        "default": "mdi:timer-sand"
+      "window_advice": {
+        "default": "mdi:window-open-variant",
+        "state": {
+          "open": "mdi:window-open-variant",
+          "close": "mdi:window-closed-variant",
+          "hold": "mdi:window-closed"
+        }
       },
-      "commands_unconfirmed": {
-        "default": "mdi:alert-circle-outline"
+      "ventilation": {
+        "default": "mdi:air-filter"
+      },
+      "ventilation_rate": {
+        "default": "mdi:fan-auto"
+      },
+      "humidity": {
+        "default": "mdi:water-percent"
+      },
+      "compliance_pct": {
+        "default": "mdi:check-decagram-outline"
+      },
+      "fan_speed": {
+        "default": "mdi:fan"
+      },
+      "price_used_per_kwh": {
+        "default": "mdi:currency-usd"
+      },
+      "occupancy": {
+        "default": "mdi:home-account",
+        "state": {
+          "home": "mdi:home-account",
+          "away": "mdi:home-export-outline"
+        }
+      },
+      "solar_gain_kw": {
+        "default": "mdi:solar-power"
+      },
+      "band_action": {
+        "default": "mdi:thermometer-lines",
+        "state": {
+          "cool": "mdi:snowflake",
+          "heat": "mdi:fire",
+          "none": "mdi:check-circle-outline"
+        }
+      },
+      "target_c": {
+        "default": "mdi:thermometer-check"
+      },
+      "preset": {
+        "default": "mdi:tune-variant",
+        "state": {
+          "comfort": "mdi:sofa-outline",
+          "eco": "mdi:leaf",
+          "boost": "mdi:rocket-launch-outline",
+          "away": "mdi:home-export-outline"
+        }
+      },
+      "samples_heat": {
+        "default": "mdi:database-clock-outline"
+      },
+      "samples_dry": {
+        "default": "mdi:database-clock-outline"
+      },
+      "heater_feedback": {
+        "default": "mdi:radiator",
+        "state": {
+          "not_configured": "mdi:radiator-disabled",
+          "unavailable": "mdi:radiator-off",
+          "match": "mdi:check-circle-outline",
+          "mismatch": "mdi:alert-circle-outline"
+        }
+      },
+      "valve_opening_pct": {
+        "default": "mdi:valve"
+      },
+      "cover_action": {
+        "default": "mdi:blinds",
+        "state": {
+          "open": "mdi:blinds-open",
+          "close": "mdi:blinds",
+          "hold": "mdi:window-shutter"
+        }
+      },
+      "second_ac": {
+        "default": "mdi:air-conditioner"
+      },
+      "learning_suggestion": {
+        "default": "mdi:lightbulb-on-outline"
       },
       "sensors_stalled": {
         "default": "mdi:thermometer-off"
       },
-      "window_advice": {
-        "default": "mdi:window-open-variant"
+      "commands_unconfirmed": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "free_cooling": {
+        "default": "mdi:weather-windy",
+        "state": {
+          "idle": "mdi:weather-windy",
+          "running": "mdi:wind-turbine",
+          "gave_up": "mdi:air-conditioner"
+        }
+      },
+      "forecast_mode": {
+        "default": "mdi:thermostat-auto",
+        "state": {
+          "cool": "mdi:snowflake",
+          "heat": "mdi:fire",
+          "dry": "mdi:water-percent"
+        }
+      },
+      "forecast_target": {
+        "default": "mdi:bullseye-arrow"
+      },
+      "fit_corrections": {
+        "default": "mdi:chart-scatter-plot"
+      },
+      "fit_window_days": {
+        "default": "mdi:calendar-range"
+      },
+      "kept_models": {
+        "default": "mdi:archive-outline"
+      },
+      "heat_model": {
+        "default": "mdi:fire-circle"
+      },
+      "dry_model": {
+        "default": "mdi:water-minus-outline"
+      },
+      "watchdog_trips": {
+        "default": "mdi:shield-alert-outline"
+      },
+      "rooms_max_age_s": {
+        "default": "mdi:clock-alert-outline"
+      },
+      "safety_output_pct": {
+        "default": "mdi:shield-check-outline"
+      },
+      "economizer": {
+        "default": "mdi:weather-windy-variant",
+        "state": {
+          "off": "mdi:window-closed-variant",
+          "open_windows": "mdi:window-open-variant",
+          "fan_assist": "mdi:fan"
+        }
+      },
+      "motion_preset": {
+        "default": "mdi:motion-sensor",
+        "state": {
+          "home": "mdi:motion-sensor",
+          "away": "mdi:motion-sensor-off"
+        }
+      },
+      "shed": {
+        "default": "mdi:transmission-tower-off"
+      },
+      "restored": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "mpc_plan": {
+        "default": "mdi:chart-timeline-variant"
+      },
+      "mpc_status": {
+        "default": "mdi:chart-timeline-variant-shimmer"
+      },
+      "mpc_heat_steps": {
+        "default": "mdi:chart-timeline"
+      },
+      "solar_scale": {
+        "default": "mdi:sun-compass"
+      },
+      "heat_source": {
+        "default": "mdi:heat-wave",
+        "state": {
+          "ac": "mdi:air-conditioner",
+          "boiler": "mdi:water-boiler"
+        }
+      },
+      "heater_pid_output": {
+        "default": "mdi:sine-wave"
+      },
+      "heater_output_pct": {
+        "default": "mdi:gauge"
+      },
+      "tpi_output_pct": {
+        "default": "mdi:pulse"
+      },
+      "preheat": {
+        "default": "mdi:fire-clock",
+        "state": {
+          "active": "mdi:fire",
+          "waiting": "mdi:clock-outline",
+          "off": "mdi:fire-off",
+          "no heat model": "mdi:school-outline",
+          "cannot reach comfort": "mdi:alert-outline",
+          "no comfort block": "mdi:calendar-blank-outline"
+        }
+      },
+      "heat_up_min": {
+        "default": "mdi:timer-play-outline"
+      },
+      "cool_on_above_c": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "heat_on_below_c": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "backtest_runs": {
+        "default": "mdi:history"
+      },
+      "trv_offset_k": {
+        "default": "mdi:thermometer-plus"
+      },
+      "room_fit": {
+        "default": "mdi:home-analytics"
+      },
+      "forecast_days": {
+        "default": "mdi:calendar-week"
+      },
+      "dispatch": {
+        "default": "mdi:devices"
+      },
+      "pending": {
+        "default": "mdi:timer-sand"
+      },
+      "ac_setpoint_sent_c": {
+        "default": "mdi:thermostat"
+      },
+      "ac_sensor_offset_k": {
+        "default": "mdi:delta"
+      },
+      "outdoor_forecast_next_c": {
+        "default": "mdi:weather-partly-cloudy"
+      },
+      "outdoor_source": {
+        "default": "mdi:home-thermometer-outline",
+        "state": {
+          "sensor": "mdi:thermometer",
+          "forecast": "mdi:weather-partly-cloudy"
+        }
+      },
+      "solar_factor": {
+        "default": "mdi:weather-partly-cloudy"
+      },
+      "outdoor_bias_now_k": {
+        "default": "mdi:thermometer-lines"
+      },
+      "outdoor_bias_pairs": {
+        "default": "mdi:counter"
       }
     },
     "binary_sensor": {
       "heating_allowed": {
         "default": "mdi:radiator",
         "state": {
+          "on": "mdi:radiator",
           "off": "mdi:radiator-off"
         }
       },
       "vacation": {
-        "default": "mdi:beach"
+        "default": "mdi:beach",
+        "state": {
+          "on": "mdi:beach",
+          "off": "mdi:home-outline"
+        }
       },
       "drying_needed": {
-        "default": "mdi:water-percent"
+        "default": "mdi:water-percent",
+        "state": {
+          "on": "mdi:water-percent-alert",
+          "off": "mdi:water-check-outline"
+        }
       },
       "external_change": {
-        "default": "mdi:remote"
+        "default": "mdi:remote",
+        "state": {
+          "on": "mdi:remote",
+          "off": "mdi:remote-off"
+        }
       },
       "boiler_demand": {
-        "default": "mdi:water-boiler"
+        "default": "mdi:water-boiler",
+        "state": {
+          "on": "mdi:water-boiler",
+          "off": "mdi:water-boiler-off"
+        }
       },
       "house_cooling": {
-        "default": "mdi:snowflake"
+        "default": "mdi:snowflake",
+        "state": {
+          "on": "mdi:snowflake",
+          "off": "mdi:snowflake-off"
+        }
       },
       "outdoor_forecast_used": {
-        "default": "mdi:weather-partly-cloudy"
+        "default": "mdi:weather-partly-cloudy",
+        "state": {
+          "on": "mdi:weather-partly-cloudy",
+          "off": "mdi:thermometer"
+        }
+      },
+      "mould_risk": {
+        "default": "mdi:water-alert",
+        "state": {
+          "on": "mdi:water-alert",
+          "off": "mdi:shield-check-outline"
+        }
+      },
+      "heatwave": {
+        "default": "mdi:weather-sunny-alert",
+        "state": {
+          "on": "mdi:weather-sunny-alert",
+          "off": "mdi:weather-sunny"
+        }
+      },
+      "heater_pwm_on": {
+        "default": "mdi:fire",
+        "state": {
+          "on": "mdi:fire",
+          "off": "mdi:fire-off"
+        }
+      },
+      "whole_house_fan": {
+        "default": "mdi:fan",
+        "state": {
+          "on": "mdi:fan",
+          "off": "mdi:fan-off"
+        }
+      },
+      "heating_failure": {
+        "default": "mdi:radiator-disabled",
+        "state": {
+          "on": "mdi:radiator-disabled",
+          "off": "mdi:radiator"
+        }
+      },
+      "ac_failure": {
+        "default": "mdi:air-conditioner",
+        "state": {
+          "on": "mdi:alert-octagon-outline",
+          "off": "mdi:air-conditioner"
+        }
       }
     }
   },

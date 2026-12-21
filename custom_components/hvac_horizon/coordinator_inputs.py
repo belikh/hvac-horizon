@@ -156,7 +156,10 @@ class InputsMixin:
                 translation_key="sensors_stalled", translation_placeholders={"sensors": ", ".join(stalled)},
             )
             persistent_notification.async_create(
-                self.hass, f"HVAC Horizon: sensors not updating: {', '.join(stalled)}", title="HVAC Horizon", notification_id=issue_id
+                self.hass,
+                f"Sensors not updating for {self.entry.title}: {', '.join(stalled)}. Check batteries or connectivity.",
+                title=f"HVAC Horizon — {self.entry.title}",
+                notification_id=issue_id,
             )
             self._stall_reported = True
         elif not stalled and (self._stall_reported or issue_present):
@@ -272,9 +275,10 @@ class InputsMixin:
             )
             persistent_notification.async_create(
                 self.hass,
-                f"HVAC Horizon: the AC of {self.entry.title} is in {self._ac_demand_mode} mode and its compressor is not running. "
-                "On a portable unit, check the water tank.",
-                title="HVAC Horizon", notification_id=issue_id,
+                f"The air conditioner in {self.entry.title} is in {self._ac_demand_mode} mode, but its compressor is not running. "
+                "Check the unit for a fault — on a portable unit, check the water tank.",
+                title=f"HVAC Horizon — {self.entry.title}",
+                notification_id=issue_id,
             )
             self._ac_failure_reported = True
         elif not failed and (self._ac_failure_reported or issue_present):

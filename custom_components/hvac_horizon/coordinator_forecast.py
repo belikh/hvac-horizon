@@ -354,10 +354,10 @@ class ForecastMixin:
         schedule = self._optional(CONF_SCHEDULE)
         active = self._active_fit()
         if schedule is None:
-            self._precool_status = "no schedule entity"
+            self._precool_status = "No schedule configured"
             return None
         if active is None:
-            self._precool_status = "no room model yet"
+            self._precool_status = "Waiting for room thermal model"
             return None
         raw = schedule.attributes.get("next_event")
         deadline, problem = _parse_deadline(raw)
@@ -369,17 +369,17 @@ class ForecastMixin:
             return None
         self._precool_warned = None
         if deadline is None:
-            self._precool_status = "no deadline: schedule has no next_event"
+            self._precool_status = "No upcoming event on schedule"
             return None
         climate = self.hass.states.get(self._ac_id)
         outdoor = self._outdoor_now()
         setpoint = self.comfort_c
         if climate is None or outdoor is None or not rooms:
-            self._precool_status = "no climate, outdoor or room reading"
+            self._precool_status = "Waiting for temperature sensors"
             return None
         power_kw = running_power_kw(self._entries, now) or 0.0
         if power_kw <= 0:
-            self._precool_status = "no running power learned yet"
+            self._precool_status = "Waiting for first AC run to measure power"
             return None
         minutes = (deadline - now) / 60.0
         start = precool_start_in_min(
@@ -393,13 +393,13 @@ class ForecastMixin:
             self._outdoor_series(),
         )
         if minutes <= 0:
-            self._precool_status = "no deadline: next_event is in the past"
+            self._precool_status = "Schedule event has already passed"
         elif start is None and minutes <= PRECOOL_LATE_MAX_MIN and statistics.median(rooms) > setpoint:
             # The room cannot reach the setpoint by the event. Cooling starts now, so it is as close as it can be.
             start = 0.0
             self._precool_status = f"late: starts now, {minutes:.0f} min to the event"
         elif start is None:
-            self._precool_status = f"no plan reaches the setpoint in {minutes:.0f} min"
+            self._precool_status = f"Cannot reach target within {minutes:.0f} min"
         else:
             self._precool_status = f"start in {start:.0f} min"
         return start

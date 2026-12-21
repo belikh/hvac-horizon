@@ -143,7 +143,20 @@ def entry_settings(entry: ConfigEntry) -> Mapping[str, Any]:
 def room_device_info(hass: HomeAssistant, entry: ConfigEntry) -> DeviceInfo:
     """The device of a room entry. Its suggested area is the entry's area, which Home Assistant applies when it creates the device."""
     area = ar.async_get(hass).async_get_area(entry.data[CONF_AREA]) if entry.data.get(CONF_AREA) else None
-    info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name=f"HVAC Horizon {entry.title}", manufacturer="HVAC Horizon", model="Room")
+    # Home Assistant joins Area + Device + Entity without deduplication. When the entry title matches the
+    # area name, naming the device "HVAC Horizon" prevents doubled entity IDs like room_hvac_horizon_room_*.
+    name = "HVAC Horizon" if area is not None and entry.title.casefold() == area.name.casefold() else f"HVAC Horizon {entry.title}"
     if area is not None:
-        info["suggested_area"] = area.name
-    return info
+        return DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=name,
+            manufacturer="HVAC Horizon",
+            model="Room",
+            suggested_area=area.name,
+        )
+    return DeviceInfo(
+        identifiers={(DOMAIN, entry.entry_id)},
+        name=name,
+        manufacturer="HVAC Horizon",
+        model="Room",
+    )
