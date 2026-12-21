@@ -251,7 +251,7 @@ async def test_send_failure_leaves_bookkeeping_unchanged(hass, enable_custom_int
     assert coordinator._last_sent_min == prev_sent_min
     assert "action" not in result
 
-    # _drive_switch failure reverts _switches_on tracking.
+    # _drive_switch failure restores prior _switches_on membership.
     fan.fail_commands = True
     coordinator._switches_on.clear()
     await coordinator._drive_switch(FAN, True, track=True)
@@ -261,6 +261,17 @@ async def test_send_failure_leaves_bookkeeping_unchanged(hass, enable_custom_int
     assert FAN in coordinator._switches_on
     fan.fail_commands = True
     await coordinator._drive_switch(FAN, False, track=True)
+    assert FAN in coordinator._switches_on
+    # Failed turn_off of an untracked manually-on switch must not add it to _switches_on.
+    coordinator._switches_on.discard(FAN)
+    await coordinator._drive_switch(FAN, False, track=True)
+    assert FAN not in coordinator._switches_on
+    # Failed turn_on of an already-tracked switch must not remove it from _switches_on.
+    fan.fail_commands = False
+    await coordinator._drive_switch(FAN, False, track=True)
+    coordinator._switches_on.add(FAN)
+    fan.fail_commands = True
+    await coordinator._drive_switch(FAN, True, track=True)
     assert FAN in coordinator._switches_on
 
 

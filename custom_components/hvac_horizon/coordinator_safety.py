@@ -217,6 +217,7 @@ class SafetyMixin:
         if (state.state == "on") == on:
             return
         service = "turn_on" if on else "turn_off"
+        was_tracked = entity_id in self._switches_on
         if track:
             if on:
                 self._switches_on.add(entity_id)
@@ -224,10 +225,10 @@ class SafetyMixin:
                 self._switches_on.discard(entity_id)
         sent = await self._send("switch", service, {"entity_id": entity_id}, blocking=True)
         if track and not sent:
-            if on:
-                self._switches_on.discard(entity_id)
-            else:
+            if was_tracked:
                 self._switches_on.add(entity_id)
+            else:
+                self._switches_on.discard(entity_id)
 
     async def _locked_safety_stop(self, now: float, result: dict[str, Any], climate_id: str, climate: State | None) -> None:
         """Turn the AC off while locked when a stall, an open window or an away house calls for it."""
