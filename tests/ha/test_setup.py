@@ -163,7 +163,7 @@ async def test_config_flow_full_path_stores_the_fields_of_each_section(hass, ena
     set_inputs(hass)
     result = await _start_flow(hass, config_data)
     flow_id = result["flow_id"]
-    await _open_section(hass, flow_id, "price")
+    await _open_section(hass, flow_id, "energy")
     result = await hass.config_entries.flow.async_configure(flow_id, {CONF_PRICE: PRICE, "price_cheap": 0.1, "price_expensive": 0.4})
     assert result["type"] == "menu"
     await _open_section(hass, flow_id, "comfort")
@@ -195,7 +195,7 @@ async def test_config_flow_section_can_be_submitted_empty(hass, enable_custom_in
 async def test_config_flow_turns_control_on_from_the_advanced_section(hass, enable_custom_integrations, config_data):
     set_inputs(hass)
     result = await _start_flow(hass, config_data)
-    await _open_section(hass, result["flow_id"], "advanced")
+    await _open_section(hass, result["flow_id"], "control")
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"control": True})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "finish"})
     assert _all(result)["control"] is True
@@ -213,9 +213,9 @@ async def test_config_flow_rejects_a_duplicate_room(hass, enable_custom_integrat
 async def test_config_flow_rejects_cheap_price_above_expensive(hass, enable_custom_integrations, config_data):
     set_inputs(hass)
     result = await _start_flow(hass, config_data)
-    await _open_section(hass, result["flow_id"], "price")
+    await _open_section(hass, result["flow_id"], "energy")
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"price_cheap": 0.5, "price_expensive": 0.2})
-    assert result["type"] == "form" and result["step_id"] == "price"
+    assert result["type"] == "form" and result["step_id"] == "energy"
     assert result["errors"] == {"price_cheap": "price_order"}
     assert hass.config_entries.async_entries(DOMAIN) == []
 
@@ -223,7 +223,7 @@ async def test_config_flow_rejects_cheap_price_above_expensive(hass, enable_cust
 async def test_config_flow_rejects_out_of_range_price(hass, enable_custom_integrations, config_data):
     set_inputs(hass)
     result = await _start_flow(hass, config_data)
-    await _open_section(hass, result["flow_id"], "price")
+    await _open_section(hass, result["flow_id"], "energy")
     with pytest.raises(data_entry_flow.InvalidData):  # the number selector rejects 11 before the flow runs
         await hass.config_entries.flow.async_configure(result["flow_id"], {"price_expensive": 11})
     assert hass.config_entries.async_entries(DOMAIN) == []
@@ -300,14 +300,17 @@ async def test_the_expert_step_refuses_values_that_cannot_work(hass, enable_cust
     set_inputs(hass)
     result = await _start_flow(hass, config_data)
     flow_id = result["flow_id"]
-    await _open_section(hass, flow_id, "expert")
-    result = await hass.config_entries.flow.async_configure(flow_id, {"output_min": 60, "output_max": 40})
+    await _open_section(hass, flow_id, "heater")
+    result = await hass.config_entries.flow.async_configure(flow_id, {"heater_tuning": {"output_min": 60, "output_max": 40}})
     assert result["type"] == "form" and result["errors"] == {"output_min": "output_order"}
-    result = await hass.config_entries.flow.async_configure(flow_id, {"tpi_threshold_high": 0.5})
+    result = await hass.config_entries.flow.async_configure(flow_id, {"heater_tuning": {"tpi_threshold_high": 0.5}})
     assert result["type"] == "form" and result["errors"] == {"tpi_threshold_low": "tpi_threshold_pair"}
-    result = await hass.config_entries.flow.async_configure(flow_id, {"tpi_threshold_low": 0.2})
+    result = await hass.config_entries.flow.async_configure(flow_id, {"heater_tuning": {"tpi_threshold_low": 0.2}})
     assert result["type"] == "form" and result["errors"] == {"tpi_threshold_high": "tpi_threshold_pair"}
-    result = await hass.config_entries.flow.async_configure(flow_id, {"output_min": 10, "output_max": 80, "tpi_threshold_high": 0.5, "tpi_threshold_low": 0.2})
+    result = await hass.config_entries.flow.async_configure(
+        flow_id,
+        {"heater_tuning": {"output_min": 10, "output_max": 80, "tpi_threshold_high": 0.5, "tpi_threshold_low": 0.2}},
+    )
     assert result["type"] == "menu"
 
 
@@ -608,7 +611,7 @@ async def test_flow_accepts_control_options(hass, enable_custom_integrations, co
     set_inputs(hass)
     result = await _start_flow(hass, config_data)
     flow_id = result["flow_id"]
-    for section, fields in (("comfort", {"comfort_c": 24.0, "away_c": 27.0}), ("occupancy", {"window_delay_min": 10}), ("advanced", {"control": False})):
+    for section, fields in (("comfort", {"comfort_c": 24.0, "away_c": 27.0}), ("occupancy", {"window_delay_min": 10}), ("control", {"control": False})):
         await _open_section(hass, flow_id, section)
         result = await hass.config_entries.flow.async_configure(flow_id, fields)
     result = await hass.config_entries.flow.async_configure(flow_id, {"next_step_id": "finish"})
@@ -2681,7 +2684,8 @@ async def test_status_attributes_show_autotune_and_malformed_shed_entries(hass, 
 async def _reconfigure_sections(hass, entry, submitted):
     """Submit the Room step in Reconfigure, then every other section in Configure, each with its fields from `submitted`.
 
-    A field missing from `submitted` is left out of its section's submit, so the flow clears it.
+    A field missing from `submitted` is left out of its section's submit (including empty nested collapsible section
+    dicts, matching Home Assistant UI), so the flow clears it.
     Returns the result of the last section, which is the Configure menu unless a section reported an error.
     """
     from custom_components.hvac_horizon import config_flow
@@ -2699,7 +2703,11 @@ async def _reconfigure_sections(hass, entry, submitted):
             continue
         result = await _options_step(hass, result["flow_id"], {"next_step_id": name})
         assert result["type"] == "form" and result["step_id"] == name
-        result = await _options_step(hass, result["flow_id"], {k: v for k, v in submitted.items() if k in config_flow.SECTIONS[name]})
+        top_keys, sub_sections = config_flow.STEP_LAYOUT[name]
+        payload = {k: v for k, v in submitted.items() if k in top_keys}
+        for sec_key, sec_fields in sub_sections.items():
+            payload[sec_key] = {k: v for k, v in submitted.items() if k in sec_fields}
+        result = await _options_step(hass, result["flow_id"], payload)
         if result["type"] == "form":
             return result
     return result
@@ -2720,7 +2728,7 @@ async def test_reconfigure_edits_one_section_and_leaves_the_others(hass, enable_
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     result = await _open_options(hass, entry)
-    result = await _options_step(hass, result["flow_id"], {"next_step_id": "price"})
+    result = await _options_step(hass, result["flow_id"], {"next_step_id": "energy"})
     result = await _options_step(hass, result["flow_id"], {"price_cheap": 0.1, "price_expensive": 0.5})
     assert result["type"] == "menu"
     result = await _options_step(hass, result["flow_id"], {"next_step_id": "finish"})
@@ -8976,13 +8984,16 @@ async def test_the_area_step_suggests_the_entities_of_the_area_names_the_room_an
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"area": area.id})
     assert result["type"] == "form" and result["step_id"] == "room"
     suggested = {str(k): k.description["suggested_value"] for k in result["data_schema"].schema if k.description}
-    assert suggested == {"area": area.id, "climate": CLIMATE, "power": POWER, "room_sensors": [ROOM_A, ROOM_B]}  # no heater switch, no outdoor sensor
+    assert suggested == {"area": area.id, "climate": CLIMATE, "power": POWER, "room_sensors": [ROOM_A, ROOM_B], "outdoor": OUTDOOR}  # no heater switch
+    assert CLIMATE in result["description_placeholders"]["detected_note"]
     flow_id = result["flow_id"]
-    result = await hass.config_entries.flow.async_configure(flow_id, {**suggested, "outdoor": OUTDOOR})
+    result = await hass.config_entries.flow.async_configure(flow_id, suggested)
     assert result["type"] == "menu"
-    # The optional forms suggest the area's sensors. A form that is never opened stores nothing.
+    assert "detected" in result["menu_options"]
+    # Category forms NEVER silently pre-fill area sensors in suggested_value; they show read-only area_hints instead.
     result = await _open_section(hass, flow_id, "air_quality")
-    assert next(k.description["suggested_value"] for k in result["data_schema"].schema if str(k) == "room_humidity") == "sensor.guest_humidity"
+    assert not any(k.description and "suggested_value" in k.description for k in result["data_schema"].schema if str(k) == "room_humidity")
+    assert "sensor.guest_humidity" in result["description_placeholders"]["area_hints"]
     result = await hass.config_entries.flow.async_configure(flow_id, {"room_humidity": "sensor.guest_humidity"})
     result = await hass.config_entries.flow.async_configure(flow_id, {"next_step_id": "finish"})
     assert result["type"] == "create_entry" and result["title"] == "Guest room"
@@ -9048,11 +9059,14 @@ async def test_reconfigure_suggests_a_sensor_added_to_the_area_and_drops_a_delet
     registry.async_update_entity(added.entity_id, area_id=area.id)
     result = await _open_options(hass, entry)
     result = await _options_step(hass, result["flow_id"], {"next_step_id": "air_quality"})
-    assert next(k.description["suggested_value"] for k in result["data_schema"].schema if str(k) == "co2") == added.entity_id
-    result = await _options_step(hass, result["flow_id"], {})  # not accepted: nothing is stored
+    # Options never pre-fill unselected area sensors in suggested_value; they appear in read-only area_hints only.
+    vent_section = next(v for k, v in result["data_schema"].schema.items() if str(k) == "ventilation_air")
+    assert not any(k.description and "suggested_value" in k.description for k in vent_section.schema.schema if str(k) == "co2")
+    assert added.entity_id in result["description_placeholders"]["area_hints"]
+    result = await _options_step(hass, result["flow_id"], {"room_humidity": "sensor.study_rh"})
     result = await _options_step(hass, result["flow_id"], {"next_step_id": "finish"})
     await hass.async_block_till_done()
-    assert "co2" not in _settings(entry) and _settings(entry)["area"] == area.id
+    assert "co2" not in _settings(entry) and _settings(entry)["room_humidity"] == "sensor.study_rh" and _settings(entry)["area"] == area.id
 
     areas.async_delete(area.id)
     result = await entry.start_reconfigure_flow(hass)
@@ -9060,6 +9074,166 @@ async def test_reconfigure_suggests_a_sensor_added_to_the_area_and_drops_a_delet
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {k: config_data[k] for k in ROOM_KEYS})
     await hass.async_block_till_done()
     assert "area" not in _settings(entry)
+
+
+async def test_options_never_silently_saves_unselected_area_sensors(hass, enable_custom_integrations, config_data):
+    """Area has humidity + CO2 + PM2.5; picking only room_humidity in Configure never saves co2 or pm25."""
+    from homeassistant.helpers import area_registry as ar
+
+    area = ar.async_get(hass).async_create("Bedroom")
+    set_inputs(hass)
+    entry = MockConfigEntry(domain=DOMAIN, title="Bedroom", data={**config_data, "area": area.id}, unique_id=CLIMATE)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    for eid, dc in (
+        ("sensor.bed_humidity", "humidity"),
+        ("sensor.bed_co2", "carbon_dioxide"),
+        ("sensor.bed_pm25", "pm25"),
+    ):
+        ent = registry.async_get_or_create("sensor", "test", eid, suggested_object_id=eid.split(".", 1)[1], original_device_class=dc)
+        registry.async_update_entity(ent.entity_id, area_id=area.id)
+
+    result = await _open_options(hass, entry)
+    result = await _options_step(hass, result["flow_id"], {"next_step_id": "air_quality"})
+    # None of the area sensors are pre-filled as suggested_value.
+    for k, v in result["data_schema"].schema.items():
+        if isinstance(v, data_entry_flow.section):
+            for sub_k in v.schema.schema:
+                assert not (sub_k.description and "suggested_value" in sub_k.description), str(sub_k)
+        else:
+            assert not (k.description and "suggested_value" in k.description), str(k)
+    assert "sensor.bed_co2" in result["description_placeholders"]["area_hints"]
+    assert "sensor.bed_pm25" in result["description_placeholders"]["area_hints"]
+
+    result = await _options_step(hass, result["flow_id"], {"room_humidity": "sensor.bed_humidity", "ventilation_air": {}, "humidity_appliances": {}})
+    assert result["type"] == "menu"
+    result = await _options_step(hass, result["flow_id"], {"next_step_id": "finish"})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options.get("room_humidity") == "sensor.bed_humidity"
+    assert "co2" not in entry.options and "pm25" not in entry.options
+
+
+async def test_setup_detected_step_connects_only_confirmed_sensors(hass, enable_custom_integrations, config_data):
+    """Setup offers 'detected' for found optional sensors; clearing motion saves only the confirmed ones and hides 'detected'."""
+    from homeassistant.helpers import area_registry as ar
+
+    area = ar.async_get(hass).async_create("Lounge")
+    registry = er.async_get(hass)
+    for eid, domain, dc in (
+        (CLIMATE, "climate", None),
+        (POWER, "sensor", "power"),
+        (ROOM_A, "sensor", "temperature"),
+        ("sensor.lounge_humidity", "sensor", "humidity"),
+        ("binary_sensor.lounge_window", "binary_sensor", "window"),
+        ("binary_sensor.lounge_motion", "binary_sensor", "motion"),
+    ):
+        ent = registry.async_get_or_create(domain, "test", eid, suggested_object_id=eid.split(".", 1)[1], original_device_class=dc)
+        registry.async_update_entity(ent.entity_id, area_id=area.id)
+    set_inputs(hass)
+    hass.states.async_set("weather.home", "sunny", {"temperature": 28.0})
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"area": area.id})
+    assert result["type"] == "form" and result["step_id"] == "room"
+    flow_id = result["flow_id"]
+    result = await hass.config_entries.flow.async_configure(
+        flow_id,
+        {"area": area.id, "climate": CLIMATE, "power": POWER, "room_sensors": [ROOM_A], "outdoor": OUTDOOR},
+    )
+    assert result["type"] == "menu" and "detected" in result["menu_options"]
+
+    result = await _open_section(hass, flow_id, "detected")
+    suggested = {str(k): k.description["suggested_value"] for k in result["data_schema"].schema if k.description}
+    assert suggested["room_humidity"] == "sensor.lounge_humidity"
+    assert suggested["window"] == "binary_sensor.lounge_window"
+    assert suggested["motion"] == "binary_sensor.lounge_motion"
+    assert suggested["weather"] == "weather.home"
+
+    # User clears motion (omits it) and confirms humidity, window and weather.
+    result = await hass.config_entries.flow.async_configure(
+        flow_id,
+        {"room_humidity": "sensor.lounge_humidity", "window": "binary_sensor.lounge_window", "weather": "weather.home"},
+    )
+    assert result["type"] == "menu"
+    assert "detected" not in result["menu_options"]
+
+    result = await hass.config_entries.flow.async_configure(flow_id, {"next_step_id": "finish"})
+    assert result["type"] == "create_entry"
+    data = _all(result)
+    assert data["room_humidity"] == "sensor.lounge_humidity"
+    assert data["window"] == "binary_sensor.lounge_window"
+    assert data["weather"] == "weather.home"
+    assert "motion" not in data
+
+
+async def test_menu_summary_reflects_configured_state(hass, enable_custom_integrations, config_data):
+    """description_placeholders['summary'] updates dynamically as control, comfort, weather, energy and fleet change."""
+    set_inputs(hass)
+    result = await _start_flow(hass, config_data)
+    flow_id = result["flow_id"]
+    summary = result["description_placeholders"]["summary"]
+    assert "Observe only" in summary
+    assert "Comfort 24 °C" in summary
+    assert "Single unit only" in summary
+
+    await _open_section(hass, flow_id, "control")
+    result = await hass.config_entries.flow.async_configure(flow_id, {"control": True})
+    assert "Active control" in result["description_placeholders"]["summary"]
+
+    await _open_section(hass, flow_id, "comfort")
+    result = await hass.config_entries.flow.async_configure(flow_id, {"comfort_c": 22.5, "eco_c": 25.0})
+    assert "Comfort 22.5 °C" in result["description_placeholders"]["summary"]
+    assert "Eco 25 °C" in result["description_placeholders"]["summary"]
+
+    await _open_section(hass, flow_id, "weather_solar")
+    result = await hass.config_entries.flow.async_configure(flow_id, {"weather": "weather.home"})
+    assert "weather forecast" in result["description_placeholders"]["summary"]
+
+    await _open_section(hass, flow_id, "energy")
+    result = await hass.config_entries.flow.async_configure(flow_id, {CONF_PRICE: PRICE})
+    assert "price sensor" in result["description_placeholders"]["summary"]
+
+    await _open_section(hass, flow_id, "fleet")
+    result = await hass.config_entries.flow.async_configure(
+        flow_id,
+        {"device_id": "split", "kind": "cool", "entity_id": "climate.split", "rated_w": 900},
+    )
+    assert "1 extra unit" in result["description_placeholders"]["summary"]
+
+
+async def test_fleet_step_saves_paired_units_and_dispatch_mode_alongside_devices(hass, enable_custom_integrations, config_data):
+    """Fleet step round-trips dispatch_mode, paired_units (climate_2, power_2, compressor_group) and fleet devices."""
+    set_inputs(hass)
+    result = await _start_flow(hass, config_data)
+    flow_id = result["flow_id"]
+    await _open_section(hass, flow_id, "fleet")
+    result = await hass.config_entries.flow.async_configure(
+        flow_id,
+        {
+            "dispatch_mode": "economy",
+            "device_id": "split",
+            "kind": "cool",
+            "entity_id": "climate.split",
+            "rated_w": 900,
+            "paired_units": {
+                CONF_CLIMATE_2: "climate.second_ac",
+                CONF_POWER_2: "sensor.second_power",
+                "compressor_group": "roof",
+            },
+        },
+    )
+    assert result["type"] == "menu"
+    result = await hass.config_entries.flow.async_configure(flow_id, {"next_step_id": "finish"})
+    assert result["type"] == "create_entry"
+    data = _all(result)
+    assert data["dispatch_mode"] == "economy"
+    assert data[CONF_CLIMATE_2] == "climate.second_ac"
+    assert data[CONF_POWER_2] == "sensor.second_power"
+    assert data["compressor_group"] == "roof"
+    assert data["fleet"] == [{"device_id": "split", "kind": "cool", "entity_id": "climate.split", "rated_w": 900}]
 
 
 async def test_on_off_values_are_binary_sensors_and_their_old_sensor_entities_are_removed(hass, enable_custom_integrations, config_data):
