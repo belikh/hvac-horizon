@@ -33,6 +33,7 @@ from .const import (
     DEFAULT_PRICE_EXPENSIVE,
     DEFAULT_WINDOW_AZIMUTH,
     FORECAST_FRESH_S,
+    SAMPLE_INTERVAL_S,
 )
 from custom_components.hvac_horizon.room_model.collector import Entry, price_slots, running_power_kw
 from custom_components.hvac_horizon.room_model.model import Fit, fit_confidence
@@ -58,6 +59,8 @@ from custom_components.hvac_horizon.engine.features import HUMIDITY_DEADBAND_PCT
 from custom_components.hvac_horizon.room_model.mode_models import MIN_MODE_SAMPLES
 
 SOLAR_SHARE_MIN_KW = 0.05  # below this clear-sky gain the share of sun the room gets is not measured
+HEATWAVE_FALLBACK_HOURS = 4  # sustained hours at or above 30 C without a weather forecast
+HEATWAVE_FALLBACK_TICKS = HEATWAVE_FALLBACK_HOURS * 3600 // SAMPLE_INTERVAL_S  # 48 ticks at 5 min
 
 
 COST_UNKNOWN_REASON = "reachable; cost unknown: the price sensor has no price for part of this time"
@@ -83,6 +86,8 @@ class ForecastMixin:
     _heat_rate: float | None
     _mode_counts: dict[str, int]
     _outdoor_history: list[float]
+    _outdoor_history_at: float | None
+    _outdoor_hot_since: float | None
     _precool_status: str | None
     _precool_warned: str | None
     _price_warned: bool
@@ -208,7 +213,8 @@ class ForecastMixin:
     def _heatwave(self) -> bool:
         """True when the heatwave warning sensor is on, or the daily highs reach 30 C on three days in a row.
 
-        Without a forecast the recent outdoor readings stand in for the highs, three cycles in a row.
+        Without a forecast the outdoor reading must stay at or above 30 C for HEATWAVE_FALLBACK_HOURS
+        across consecutive 5-minute intervals, so brief spikes or rapid refreshes do not trigger it.
         """
         warning = self._optional(CONF_HEATWAVE_WARNING)
         warned = warning is not None and warning.state == "on"
@@ -217,9 +223,29 @@ class ForecastMixin:
         outdoor = self._outdoor_now()
         if outdoor is None:
             return warned
-        self._outdoor_history.append(outdoor)
-        self._outdoor_history = self._outdoor_history[-24:]
-        return hot_streak(self._outdoor_history) or warned
+        now = dt_util.utcnow().timestamp()
+        last_at = getattr(self, "_outdoor_history_at", None)
+        if last_at is None or now - last_at >= SAMPLE_INTERVAL_S:
+            if last_at is not None and now - last_at > 2 * SAMPLE_INTERVAL_S:
+                self._outdoor_history.clear()
+                self._outdoor_hot_since = None
+            self._outdoor_history.append(outdoor)
+            self._outdoor_history = self._outdoor_history[-HEATWAVE_FALLBACK_TICKS:]
+            self._outdoor_history_at = now
+        hot_since = getattr(self, "_outdoor_hot_since", None)
+        if hot_streak([outdoor], min_days=1):
+            if hot_since is None:
+                self._outdoor_hot_since = now
+                hot_since = now
+        else:
+            self._outdoor_hot_since = None
+            hot_since = None
+        sustained = (
+            hot_since is not None
+            and now - hot_since >= HEATWAVE_FALLBACK_HOURS * 3600.0
+            and hot_streak(self._outdoor_history, min_days=HEATWAVE_FALLBACK_TICKS)
+        )
+        return sustained or warned
 
     def _solar_factor(self) -> float | None:
         """Clear-sky scale from the forecast condition of the current hour, from CONDITION_FACTORS.

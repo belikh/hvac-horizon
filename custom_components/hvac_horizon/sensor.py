@@ -79,6 +79,12 @@ MEASURES: dict[str, tuple[SensorDeviceClass | None, str | None]] = {
     "ventilation_rate": (None, None),  # fan rate 0 to 1 from CO2; dimensionless, no device class
     "compliance_pct": (None, PERCENTAGE), "safety_output_pct": (None, PERCENTAGE), "valve_opening_pct": (None, PERCENTAGE),
     "heater_pid_output": (None, PERCENTAGE), "heater_output_pct": (None, PERCENTAGE), "tpi_output_pct": (None, PERCENTAGE),
+    # Dimensionless numeric sensors: counts, ratios, prices, and forecast_target (deg C in cool/heat, % in dry mode).
+    "watchdog_trips": (None, None), "fan_speed": (None, None),
+    "samples_heat": (None, None), "samples_dry": (None, None),
+    "backtest_runs": (None, None), "outdoor_bias_pairs": (None, None),
+    "solar_scale": (None, None), "solar_factor": (None, None),
+    "price_used_per_kwh": (None, None), "forecast_target": (None, None),
 }
 
 
