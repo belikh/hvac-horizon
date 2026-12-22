@@ -247,6 +247,7 @@
           "room_humidity": "Room humidity sensor",
           "humidity": "Outdoor humidity sensor",
           "auto_fan": "Adjust AC fan speed automatically",
+          "fan_when_idle": "Switch AC to fan mode when target is reached",
           "dry_for_humidity": "Use AC Dry mode for high humidity",
           "coil_dry": "Dry AC indoor coil after cooling"
         },
@@ -254,6 +255,7 @@
           "room_humidity": "Adds a humidity target to the room thermostat. Used by dehumidifiers, humidifiers and AC dry mode.",
           "humidity": "Keeps the window opener and whole-house fan off whenever outdoor air is more humid than indoors. Has no effect without one of them.",
           "auto_fan": "Adjusts the AC fan speed while cooling based on how far the room is above target. Needs an AC with fan modes. Default off.",
+          "fan_when_idle": "Switches the AC to fan-only mode instead of off once the target temperature is reached, keeping air circulating. Safety stops, open windows, away mode and turning the room off still switch the AC off. Needs an AC with fan-only mode. Default off.",
           "dry_for_humidity": "Runs the AC in dry mode when humid and no cooling is needed. Needs a room humidity sensor, an AC with dry mode and no dehumidifier switch. Default off.",
           "coil_dry": "Runs the AC in dry mode for 20 minutes after cooling finishes to dry the indoor coil. Needs an AC with a dry mode. Default off."
         },
@@ -1190,6 +1192,7 @@
           "room_humidity": "Room humidity sensor",
           "humidity": "Outdoor humidity sensor",
           "auto_fan": "Adjust AC fan speed automatically",
+          "fan_when_idle": "Switch AC to fan mode when target is reached",
           "dry_for_humidity": "Use AC Dry mode for high humidity",
           "coil_dry": "Dry AC indoor coil after cooling"
         },
@@ -1197,6 +1200,7 @@
           "room_humidity": "Adds a humidity target to the room thermostat. Used by dehumidifiers, humidifiers and AC dry mode.",
           "humidity": "Keeps the window opener and whole-house fan off whenever outdoor air is more humid than indoors. Has no effect without one of them.",
           "auto_fan": "Adjusts the AC fan speed while cooling based on how far the room is above target. Needs an AC with fan modes. Default off.",
+          "fan_when_idle": "Switches the AC to fan-only mode instead of off once the target temperature is reached, keeping air circulating. Safety stops, open windows, away mode and turning the room off still switch the AC off. Needs an AC with fan-only mode. Default off.",
           "dry_for_humidity": "Runs the AC in dry mode when humid and no cooling is needed. Needs a room humidity sensor, an AC with dry mode and no dehumidifier switch. Default off.",
           "coil_dry": "Runs the AC in dry mode for 20 minutes after cooling finishes to dry the indoor coil. Needs an AC with a dry mode. Default off."
         },

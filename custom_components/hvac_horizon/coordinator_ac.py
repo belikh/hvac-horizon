@@ -17,6 +17,7 @@ from custom_components.hvac_horizon.engine.decide import Action, MPC_DEADBAND_C,
 from .const import (
     CONF_AC_HEAT,
     CONF_AUTO_FAN,
+    CONF_FAN_WHEN_IDLE,
     CONF_BOILER,
     CONF_CLIMATE,
     CONF_CLIMATE_2,
@@ -371,10 +372,19 @@ class AcMixin:
         await self._drive_switch(fan_id, fan_ok and started, track=True)
         if self._user_off:
             return  # _user_off_stop already sent the off commands to the ACs, the heater switch and the fleet
+        idle_fan_ok = bool(
+            self.settings.get(CONF_FAN_WHEN_IDLE, False)
+            and not stalled
+            and not self._user_off
+            and not self.dry_mode
+            and not self.fan_only_mode
+            and action.mode is Mode.OFF
+            and action.reason.startswith("at or below ")
+        )
         # The first AC's block below returns early on several paths, so the second AC is driven before it.
         if any(d.entity_id for d in self._fleet()):
             # Fleet devices with an entity replace the single-AC path: the dispatch drives every cooler and heater of the room.
-            await self._drive_fleet(now, result, action, stalled)
+            await self._drive_fleet(now, result, action, stalled, idle_fan_ok=idle_fan_ok)
             return
         await self._drive_second_ac(action, result, now, climate, stalled)
         if climate is None or climate.state in ("unavailable", "unknown"):
@@ -463,13 +473,16 @@ class AcMixin:
                     self._report_action(result, f"dry: the dehumidifier runs, humidity {humidity.reason}")
                 elif ac_dry_allowed:
                     self._report_action(result, "dry: waiting for compressor group")
-            if climate.state != "off":
-                if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "off"}, blocking=True):
+            idle_mode = "fan_only" if idle_fan_ok and "fan_only" in (climate.attributes.get("hvac_modes") or ()) else "off"
+            if climate.state != idle_mode:
+                if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": idle_mode}, blocking=True):
                     self._last_sent_min = now / 60.0
-                    self._last_written_mode = "off"
+                    self._last_written_mode = idle_mode
                     self._coil_dry_sent = False
             elif self._last_written_mode is not None:
-                self._last_written_mode = "off"  # the AC is off and off is wanted, so no earlier mode is still expected
+                self._last_written_mode = idle_mode  # the AC matches the idle mode, so no earlier mode is still expected
+            if idle_mode == "fan_only":
+                self._report_action(result, f"fan: {action.reason}")
             return
         self._was_cooling = climate.state == "cool"
         self._dry_started_min = None

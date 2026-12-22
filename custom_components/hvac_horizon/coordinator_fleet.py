@@ -10,7 +10,7 @@ from dataclasses import fields, replace
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, State
 
-from .const import CONF_AUTO_FAN, CONF_DISPATCH_MODE, CONF_FLEET, CONF_MIN_OFF_MIN, CONF_PRICE, DEFAULT_PRICE_CHEAP
+from .const import CONF_AUTO_FAN, CONF_DISPATCH_MODE, CONF_FAN_WHEN_IDLE, CONF_FLEET, CONF_MIN_OFF_MIN, CONF_PRICE, DEFAULT_PRICE_CHEAP
 from custom_components.hvac_horizon.engine.fleet import COOL, Device, FAST, HEAT, choose_devices, device_kw
 from custom_components.hvac_horizon.engine.decide import Mode
 from custom_components.hvac_horizon.room_model.collector import RUNNING_MIN_KW
@@ -145,7 +145,9 @@ class FleetMixin:
         since_min = self._since_min(self.hass.states.get(device.entity_id), self._fleet_changed_at.get(device.device_id), now)
         return restart_wait_min(since_min, minutes)
 
-    async def _drive_fleet(self, now: float, result: dict[str, Any], action: Any, stalled: bool) -> None:
+    async def _drive_fleet(
+        self, now: float, result: dict[str, Any], action: Any, stalled: bool, *, idle_fan_ok: bool = False
+    ) -> None:
         """Drive the dispatch through the gated paths. Chosen devices run and every other fleet device is turned off.
 
         Cooling follows the cool decision (so window, away, lock, user off, night hold and MPC idle apply). Heating is
@@ -163,12 +165,14 @@ class FleetMixin:
                 continue
             on = device.device_id in wanted
             setpoint = action.setpoint_c if device.kind == COOL else self._heat_target_c
-            if not await self._drive_fleet_device(device, on, setpoint, now):
+            if not await self._drive_fleet_device(device, on, setpoint, now, idle_fan_ok=idle_fan_ok):
                 waiting.append(device.device_id)
         dispatch["waiting"] = waiting
 
-    async def _drive_fleet_device(self, device: Device, on: bool, setpoint_c: float | None, now: float) -> bool:
-        """Bring one device to on or off. Returns False when a start waits for the restart delay or the compressor group."""
+    async def _drive_fleet_device(
+        self, device: Device, on: bool, setpoint_c: float | None, now: float, *, idle_fan_ok: bool = False
+    ) -> bool:
+        """Bring one device to on or off (or fan_only when cooling is idle and fan_when_idle is on). Returns False when waiting."""
         running = self._fleet_running(device)
         state = self._fleet_state(device)
         if device.domain == "switch":
@@ -180,7 +184,15 @@ class FleetMixin:
             await self._drive_switch(device.entity_id, on)
             return True
         mode = "cool" if device.kind == COOL else "heat"
-        target_mode = mode if on else "off"
+        target_state = self.hass.states.get(device.entity_id)
+        use_idle_fan = (
+            not on
+            and idle_fan_ok
+            and device.kind == COOL
+            and target_state is not None
+            and "fan_only" in (target_state.attributes.get("hvac_modes") or ())
+        )
+        target_mode = mode if on else ("fan_only" if use_idle_fan else "off")
         is_primary = bool(getattr(self, "_ac_id", None) and device.entity_id == self._ac_id)
         if state != target_mode:
             if on and not self._hold_fleet_start(device, running, now):
@@ -247,5 +259,10 @@ class FleetMixin:
         for device in self._fleet():
             if not device.entity_id:
                 continue
-            if self._fleet_running(device) or (everything and self._fleet_state(device) not in (None, "off", "unavailable", "unknown")):
+            state = self._fleet_state(device)
+            if (
+                self._fleet_running(device)
+                or (state == "fan_only" and self.settings.get(CONF_FAN_WHEN_IDLE, False))
+                or (everything and state not in (None, "off", "unavailable", "unknown"))
+            ):
                 await self._drive_fleet_device(device, False, None, now)

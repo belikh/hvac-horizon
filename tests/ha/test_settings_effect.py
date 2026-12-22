@@ -185,6 +185,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "peer_entry": {"level": "control", "peer": True, "alt": {"add": {"peer_entry": "audit-peer"}}},
     "peer_setpoint_mode": {"level": "control", "peer": True, "base": {"add": {"peer_entry": "audit-peer"}}, "alt": {"add": {"peer_setpoint_mode": True}}},
     "auto_fan": {"level": "control", "alt": {"add": {"auto_fan": True}}},
+    "fan_when_idle": {"level": "control", "alt": {"add": {"fan_when_idle": True}}},
     "setpoint_regulation": {"level": "control", "alt": {"add": {"setpoint_regulation": False}}},
     "house_sealed": {"level": "control", "alt": {"add": {"house_sealed": True}}},
     "price_cheap": {"level": "control", "alt": {"add": {"price_cheap": 0.02}}},

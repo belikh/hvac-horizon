@@ -28,6 +28,7 @@ from .const import (
     CONF_AI_CONVERSATION,
     CONF_AREA,
     CONF_AUTO_FAN,
+    CONF_FAN_WHEN_IDLE,
     CONF_AWAY_C,
     CONF_AWAY_DELAY_MIN,
     CONF_BOILER,
@@ -356,6 +357,7 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
             key(CONF_PEER_ENTRY): selector.ConfigEntrySelector(selector.ConfigEntrySelectorConfig(integration=DOMAIN)),
             key(CONF_PEER_SETPOINT_MODE, default=defaults.get(CONF_PEER_SETPOINT_MODE, False)): selector.BooleanSelector(),
             key(CONF_AUTO_FAN, default=defaults.get(CONF_AUTO_FAN, False)): selector.BooleanSelector(),
+            key(CONF_FAN_WHEN_IDLE, default=defaults.get(CONF_FAN_WHEN_IDLE, False)): selector.BooleanSelector(),
             key(CONF_SETPOINT_REGULATION, default=defaults.get(CONF_SETPOINT_REGULATION, True)): selector.BooleanSelector(),
             key(CONF_HOUSE_SEALED, default=defaults.get(CONF_HOUSE_SEALED, False)): selector.BooleanSelector(),
             key(CONF_PRICE_CHEAP): selector.NumberSelector(selector.NumberSelectorConfig(min=0, max=10, step=0.01, mode=box)),
@@ -474,7 +476,7 @@ STEP_LAYOUT: dict[str, tuple[tuple[str, ...], dict[str, tuple[str, ...]]]] = {
         {},
     ),
     "air_quality": (
-        (CONF_ROOM_HUMIDITY, CONF_HUMIDITY, CONF_AUTO_FAN, CONF_DRY_FOR_HUMIDITY, CONF_COIL_DRY),
+        (CONF_ROOM_HUMIDITY, CONF_HUMIDITY, CONF_AUTO_FAN, CONF_FAN_WHEN_IDLE, CONF_DRY_FOR_HUMIDITY, CONF_COIL_DRY),
         {
             "ventilation_air": (CONF_CO2, CONF_PM25, CONF_FAN, CONF_ECONOMIZER_FAN, CONF_WHOLE_HOUSE_FAN, CONF_HOUSE_SEALED),
             "humidity_appliances": (CONF_DEHUMIDIFIER, CONF_HUMIDIFIER),
@@ -982,6 +984,8 @@ class _SectionSteps:
             aq_parts.append("room fan")
         if d.get(CONF_AUTO_FAN):
             aq_parts.append("auto AC fan")
+        if d.get(CONF_FAN_WHEN_IDLE):
+            aq_parts.append("fan when idle")
         if d.get(CONF_DRY_FOR_HUMIDITY):
             aq_parts.append("AC dry mode")
         if d.get(CONF_DEHUMIDIFIER):

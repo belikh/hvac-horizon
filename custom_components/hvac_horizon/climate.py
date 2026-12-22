@@ -192,7 +192,9 @@ class HorizonClimate(CoordinatorEntity[HorizonCoordinator], ClimateEntity):
         return self.coordinator.median_room_c()
 
     def _target(self) -> float | None:
-        return None if self._ranged else self.coordinator.effective_target_c(self.hvac_mode == HVACMode.HEAT)
+        if self._ranged or self.hvac_mode in (HVACMode.DRY, HVACMode.FAN_ONLY):
+            return None
+        return self.coordinator.effective_target_c(self.hvac_mode == HVACMode.HEAT)
 
     def _target_low(self) -> float | None:
         return self.coordinator.effective_target_c(True) if self._ranged else None

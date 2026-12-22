@@ -126,6 +126,7 @@ CONF_SETPOINT_REGULATION = "setpoint_regulation"  # bool, default True; lower th
 REGULATION_MIN_HOLD_MIN = 10.0  # the AC must have run in the mode this long before the power fallback moves the setpoint
 REGULATION_MAX_DROP_K = 10.0  # most the power fallback moves the setpoint when the device reports no min_temp or max_temp
 CONF_AUTO_FAN = "auto_fan"  # bool, default False; set the AC fan mode from the room gap while cooling
+CONF_FAN_WHEN_IDLE = "fan_when_idle"  # bool, default False; switch the AC to fan_only instead of off when the target temperature is reached
 CONF_DRY_FOR_HUMIDITY = "dry_for_humidity"  # bool, default False; run the AC in dry mode when humid and no dehumidifier is set. Dry mode makes a lot of water.
 CONF_COIL_DRY = "coil_dry"  # bool, default False; run the AC in dry mode after cooling to dry the coil
 CONF_HOUSE_SEALED = "house_sealed"  # bool: a sealed house never runs the whole-house fan

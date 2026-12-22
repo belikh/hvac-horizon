@@ -2,6 +2,16 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.11.0 (2026-12-23)
+
+- **Switch AC to fan mode when target is reached (`fan_when_idle`).** New option under **Humidity, air quality &
+  fans** that switches an AC supporting `fan_only` to fan-only mode instead of `off` once the target temperature
+  is reached, keeping room air circulating. Safety stops, open windows, away mode, and turning the room off still
+  switch the AC off. Works for both single-AC and fleet setups.
+- **No temperature target in Dry and Fan-only modes.** `HorizonClimate` now reports `target_temperature = None`
+  while in `dry` or `fan_only` mode so Home Assistant's thermostat card no longer asks for a temperature setpoint
+  when dehumidifying or running fan-only.
+
 ## 0.10.1 (2026-12-23)
 
 - **Periodic store persistence.** Replaced 900-second `async_delay_save` calls on the 5-minute tick with a

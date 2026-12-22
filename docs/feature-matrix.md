@@ -9,7 +9,7 @@ A test fails when this page differs from that table, so the page matches the cod
 
 | Level | Meaning | Settings |
 | :-- | :-- | --: |
-| `control` | A scripted day with the setting changed sends different device commands. | 74 |
+| `control` | A scripted day with the setting changed sends different device commands. | 75 |
 | `published` | A scripted day with the setting changed publishes different values. No device command changes. | 11 |
 | `exempt` | Not run on the scripted day. | 4 |
 
@@ -99,6 +99,7 @@ For what has run on real devices, see [What has run on real devices](concepts/li
 | `dry_for_humidity` | `control` |  |
 | `economizer_fan` | `control` |  |
 | `fan` | `control` |  |
+| `fan_when_idle` | `control` |  |
 | `house_sealed` | `control` |  |
 | `humidifier` | `control` |  |
 | `humidity` | `control` |  |
