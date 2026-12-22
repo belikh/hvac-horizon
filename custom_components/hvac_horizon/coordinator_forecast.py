@@ -144,7 +144,7 @@ class ForecastMixin:
         if sensor is None or forecast_c is None:
             return
         self._outdoor_bias = self._outdoor_bias.record(sensor, forecast_c, self._local_hour(now))
-        self._store.async_delay_save(self._save_payload, 900)
+        self._save_periodic(now)
 
     async def _fetch_forecast(self, weather_id: str, kind: str) -> list[dict] | None:
         """The forecast items of one type, or None when the call fails. The first failure in a row logs a warning."""

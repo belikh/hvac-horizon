@@ -2,6 +2,19 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.10.1 (2026-12-23)
+
+- **Periodic store persistence.** Replaced 900-second `async_delay_save` calls on the 5-minute tick with a
+  15-minute throttle (`_save_periodic`) flushing with zero delay. Previously, calling `async_delay_save(..., 900)`
+  every 300 seconds pushed Home Assistant's delayed-write deadline forward indefinitely, starving `.storage`
+  writes until an immediate mode-change event or shutdown.
+- **Fleet setpoint regulation & command bookkeeping.** When `fleet` devices include the room's primary AC,
+  `_drive_fleet_device()` now runs `_regulated_setpoint()`, `_write_setpoint(..., apply_deadband=True)`, and
+  `auto_fan`, updates `_last_written_mode` / `_last_sent_min` only on send success, and resets regulation state
+  on `off`.
+- **Consistent mode refit.** `_refit_modes()` now uses `_active_fit()` instead of `self._tpi or self._fit`, so a
+  rejected `_tpi` model is no longer passed into `learn_ac_heat()`.
+
 ## 0.10.0 (2026-12-22)
 
 - **Config & Options Flow UX.** Reorganised settings into 9 clear, non-overlapping categories with collapsible HA

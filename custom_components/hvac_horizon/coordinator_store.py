@@ -62,6 +62,7 @@ class StoreMixin:
     _shed_loads: set[str]
     _store_loaded: bool
     _store: Store[dict[str, Any]]
+    _last_periodic_save_s: float | None
     _switches_on: set[str]
     _t_at_sample: float
     _target_override_c: float | None
@@ -288,6 +289,14 @@ class StoreMixin:
         self._heater_stopped_min = _stored_number(data.get("heater_stopped_min"))
         self._refit()
         self._store_loaded = True
+        self._last_periodic_save_s = dt_util.utcnow().timestamp()
+
+    def _save_periodic(self, now: float) -> None:
+        """Persist state at most once per 15 minutes without starving HA's delayed-write debounce."""
+        last = getattr(self, "_last_periodic_save_s", None)
+        if last is None or now - last >= 900.0:
+            self._last_periodic_save_s = now
+            self._store.async_delay_save(self._save_payload, 0)
 
     def save_soon(self) -> None:
         """Queue a store write now. Used by the set_house_mode service."""

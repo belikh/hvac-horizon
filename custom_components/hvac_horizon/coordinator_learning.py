@@ -201,7 +201,7 @@ class LearningMixin:
         """Fit the AC's heating per kW, the drying rate and the corrections for sun, outdoor temperature and humidity."""
         self._ac_heat_fit = self._dry_fit = self._corrections = None
         self._ac_heat_kw = self._dry_kw = None
-        base = self._tpi or self._fit
+        base = self._active_fit()
         if base is not None:
             heat = mode_samples_from_entries(self._entries, "heat")
             try:

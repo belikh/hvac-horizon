@@ -314,6 +314,7 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         self._pending_waits: list[tuple[float, str | None]] = []  # starts the restart delay holds this cycle, for `pending`
         self._recheck_cancel: Callable[[], None] | None = None  # cancels the re-check set for the end of a restart delay
         self._store_loaded = False  # the store has been read; no tick runs before it
+        self._last_periodic_save_s: float | None = None  # last periodic flush, so 5-minute ticks never starve delayed saves
         # The AC setpoint before a peer request first lowered it. The restore writes it back when the request ends with the AC off.
         self._peer_setpoint_original: float | None = None
         self._autotune_result = None
@@ -385,7 +386,7 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
             if self._samples_since_fit >= FIT_EVERY_N_SAMPLES or self._fit is None:
                 self._refit()
                 self._samples_since_fit = 0
-            self._store.async_delay_save(self._save_payload, 900)  # write at most every 15 minutes
+            self._save_periodic(now)  # flush at most every 15 minutes without resetting HA's debounce timer
         result.update(self._forecast(now))
         series = self._outdoor_series()
         result["outdoor_forecast_used"] = series is not None

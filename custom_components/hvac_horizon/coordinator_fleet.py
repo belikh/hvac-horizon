@@ -10,7 +10,7 @@ from dataclasses import fields, replace
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, State
 
-from .const import CONF_DISPATCH_MODE, CONF_FLEET, CONF_MIN_OFF_MIN, CONF_PRICE, DEFAULT_PRICE_CHEAP
+from .const import CONF_AUTO_FAN, CONF_DISPATCH_MODE, CONF_FLEET, CONF_MIN_OFF_MIN, CONF_PRICE, DEFAULT_PRICE_CHEAP
 from custom_components.hvac_horizon.engine.fleet import COOL, Device, FAST, HEAT, choose_devices, device_kw
 from custom_components.hvac_horizon.engine.decide import Mode
 from custom_components.hvac_horizon.room_model.collector import RUNNING_MIN_KW
@@ -180,24 +180,54 @@ class FleetMixin:
             await self._drive_switch(device.entity_id, on)
             return True
         mode = "cool" if device.kind == COOL else "heat"
-        if state != (mode if on else "off"):
+        target_mode = mode if on else "off"
+        is_primary = bool(getattr(self, "_ac_id", None) and device.entity_id == self._ac_id)
+        if state != target_mode:
             if on and not self._hold_fleet_start(device, running, now):
                 return False
             if on and device.kind == COOL:
                 if not self._group_start_ok(now):
                     return False
                 self._record_group_start(now)
+            if not await self._send(
+                "climate", "set_hvac_mode", {"entity_id": device.entity_id, "hvac_mode": target_mode}, blocking=True
+            ):
+                return True
             self._fleet_changed_at[device.device_id] = now
-            await self._send(
-                "climate", "set_hvac_mode", {"entity_id": device.entity_id, "hvac_mode": mode if on else "off"}, blocking=True
-            )
-        if on and setpoint_c is not None:
+            if is_primary:
+                self._last_written_mode = target_mode
+                self._last_sent_min = now / 60.0
+        if not on:
+            if is_primary and hasattr(self, "_reset_regulation_state"):
+                self._reset_regulation_state()
+            return True
+        if setpoint_c is not None:
             target = self.hass.states.get(device.entity_id)
-            current = _as_float(target.attributes.get("temperature")) if target is not None else None
-            if current is None or current != float(setpoint_c):
-                await self._send(
-                    "climate", "set_temperature", {"entity_id": device.entity_id, "temperature": setpoint_c}, blocking=True
+            if (
+                is_primary
+                and target is not None
+                and hasattr(self, "_regulated_setpoint")
+                and hasattr(self, "_write_setpoint")
+            ):
+                regulated = self._regulated_setpoint(
+                    target, setpoint_c, self._rooms_median(), now, heat=(device.kind == HEAT)
                 )
+                await self._write_setpoint(device.entity_id, target, regulated, now, apply_deadband=True)
+                if (
+                    device.kind == COOL
+                    and target.state == "cool"
+                    and self.settings.get(CONF_AUTO_FAN, False)
+                    and hasattr(self, "_write_fan_mode")
+                ):
+                    room_c = self._rooms_median()
+                    if room_c is not None:
+                        await self._write_fan_mode(device.entity_id, target, room_c - self._cool_above_c)
+            else:
+                current = _as_float(target.attributes.get("temperature")) if target is not None else None
+                if current is None or current != float(setpoint_c):
+                    await self._send(
+                        "climate", "set_temperature", {"entity_id": device.entity_id, "temperature": setpoint_c}, blocking=True
+                    )
         return True
 
     def _hold_fleet_start(self, device: Device, running: bool, now: float) -> bool:
