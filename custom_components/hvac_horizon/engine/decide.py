@@ -129,5 +129,11 @@ def decide(state: RoomState, settings: Settings, ac_cooling: bool = False) -> Ac
         return Action(Mode.COOL, settings.comfort_c, "pre-cool starts now")
     target = cool_above_c(settings, True)
     if _cool_wanted(state.room_c, target, ac_cooling):
-        return Action(Mode.COOL, target, f"above {settings.preset.value} target")
+        if state.room_c <= target:
+            reason = f"finishing {settings.preset.value} cooling cycle (stops below {target - COOL_DEADBAND_C:.1f} C)"
+        else:
+            reason = f"above {settings.preset.value} target"
+        return Action(Mode.COOL, target, reason)
+    if state.room_c > target:
+        return Action(Mode.OFF, None, f"within {settings.preset.value} deadband (starts above {target + COOL_DEADBAND_C:.1f} C)")
     return Action(Mode.OFF, None, f"at or below {settings.preset.value} target")

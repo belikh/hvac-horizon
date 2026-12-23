@@ -2,6 +2,16 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.11.1 (2026-12-23)
+
+- **Accurate cooling deadband explanations & AI summaries.** `decide()` now distinguishes finishing a cooling
+  cycle inside the lower hysteresis band (`finishing comfort cooling cycle (stops below X C)`) and staying idle
+  inside the upper deadband (`within comfort deadband (starts above Y C)`), instead of reporting contradictory
+  `"above comfort target"` / `"at or below comfort target"` reasons. The AI summary prompt now includes the
+  `±0.5 °C` start/stop hysteresis thresholds so conversation agents explain deadband behaviour accurately.
+- **`fan_when_idle` continuity across upper deadband.** Kept `fan_when_idle` active while the room warms inside
+  the upper deadband (`target` to `target + 0.5 °C`) rather than dropping to `off` before cooling restarts.
+
 ## 0.11.0 (2026-12-23)
 
 - **Switch AC to fan mode when target is reached (`fan_when_idle`).** New option under **Humidity, air quality &

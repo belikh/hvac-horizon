@@ -379,7 +379,7 @@ class AcMixin:
             and not self.dry_mode
             and not self.fan_only_mode
             and action.mode is Mode.OFF
-            and action.reason.startswith("at or below ")
+            and action.reason.startswith(("at or below ", "within "))
         )
         # The first AC's block below returns early on several paths, so the second AC is driven before it.
         if any(d.entity_id for d in self._fleet()):

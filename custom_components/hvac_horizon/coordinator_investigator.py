@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from custom_components.hvac_horizon.engine.decide import COOL_DEADBAND_C
 from custom_components.hvac_horizon.engine.investigator import (
     ActionRecord,
     CallBudget,
@@ -59,7 +60,14 @@ class InvestigatorMixin:
         result["investigation"] = investigation
         mode_now = action_text.partition(":")[0] if action_text else None
         if mode_now and mode_now != self._last_ai_mode and self.settings.get(CONF_AI_CONVERSATION):
-            answer = await self._ask_model(f"In one sentence, explain why the AC is {mode_now}. {investigation['answer']}", self._budget)
+            band_note = (
+                f" Cooling uses a ±{COOL_DEADBAND_C:.1f} C hysteresis band "
+                f"(starts above {self._cool_above_c + COOL_DEADBAND_C:.1f} C, stops below {self._cool_above_c - COOL_DEADBAND_C:.1f} C)."
+            )
+            answer = await self._ask_model(
+                f"In one sentence, explain why the AC is {mode_now}. {investigation['answer']}{band_note}",
+                self._budget,
+            )
             # A failed or budget-blocked call clears the stored answer, so it never shows under a different mode.
             # The mode is recorded only after a reply, so the next tick asks again while the budget allows.
             self._ai_answer = answer or None
