@@ -165,6 +165,20 @@ class AcMixin:
             result["action"] = "locked"
             await self._locked_safety_stop(now, result, climate_id, first_ac)
             return
+        if (
+            self._user_off
+            and first_ac is not None
+            and first_ac.state in ("cool", "heat", "dry", "fan_only")
+            and self._last_written_mode == "off"
+            and first_ac.last_changed.timestamp() > getattr(self, "_mode_written_at", math.inf)
+        ):
+            # Someone turned the AC back on at the unit after a manual/controller off: turn the HVAC controller back on.
+            self._user_off = False
+            self._inhibit_until_min = None
+            self._mode_before_off = None
+            self._last_written_mode = first_ac.state
+            self._unconfirmed_seen.discard(climate_id)
+            self._store.async_delay_save(self._save_payload, 0)
         if self._user_off:
             # The user's off goes out first, ahead of every other gate.
             await self._user_off_stop(now, result)
@@ -185,15 +199,19 @@ class AcMixin:
         else:
             self._inhibited_for_setpoint = None
         if self._manual_off(first_ac):
-            # Off at the unit is a manual change too. The off stands as the mode on record, so one off starts one window.
+            # Manual off at the unit turns the HVAC controller off directly (no 30-min inhibit timer).
+            # Turning the AC back on manually later clears _user_off automatically.
             self._mode_before_off = self._last_written_mode
-            self._inhibit_until_min = now_min + INHIBIT_MIN
+            self._user_off = True
+            self._inhibit_until_min = None
             self._last_written_mode = "off"
             self._coil_dry_sent = False
             self._state_changed_at = now
             self._check_mode("off")
             self._unconfirmed_seen.discard(climate_id)  # the difference seen this tick is explained
             self._store.async_delay_save(self._save_payload, 0)
+            result["action"] = "off: AC turned off manually"
+            return
         elif not inhibited(now_min, self._inhibit_until_min):
             self._mode_before_off = None
         elif first_ac is not None and first_ac.state == self._mode_before_off and self._last_written_mode == "off":

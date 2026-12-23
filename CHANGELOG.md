@@ -2,6 +2,13 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.6 (2026-12-23)
+
+- **Sync manual AC power on/off with the HVAC controller.** Turning the AC off manually at the unit now turns
+  the HVAC controller off (`_user_off = True`) instead of starting a 30-minute inhibit timer. Turning the AC back
+  on manually (`cool`, `heat`, `dry`, or `fan_only`) after the off timestamp turns the HVAC controller back on
+  automatically. Home Assistant reboots still do not trigger either transition.
+
 ## 0.12.5 (2026-12-23)
 
 - **Start `fan_only` at `high` when idle and indoor `PM2.5 >= 25 µg/m³`.** If the AC is otherwise off/idle
