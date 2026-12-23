@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import statistics
 from typing import Any
 
@@ -47,6 +48,15 @@ from custom_components.hvac_horizon.room_model.tpi import (
     learn_room_rates,
 )
 from custom_components.hvac_horizon.room_model.backfill import backtest, median_abs_error
+from custom_components.hvac_horizon.room_model.state_space import (
+    Observation,
+    RoomState,
+    co2_excess_series,
+    fit_state_space_pem,
+    humidity_ratio_g_per_kg,
+    propagate_trajectory,
+    solar_directional_basis,
+)
 from custom_components.hvac_horizon.engine.features import compliance_score, learning_suggestion, pid_gain
 
 RECENT_FIT_DAYS = 14  # the fit uses the readings of this many days when they are enough
@@ -176,6 +186,62 @@ class LearningMixin:
         self._kept_used = set()
         self._refit_cooling()
         self._refit_modes()
+        self._refit_state_space()
+
+    def _refit_state_space(self) -> None:
+        """Fit the 2R2C + humidity state-space model when at least 6 h of clean samples exist."""
+        entries = self._entries
+        if len(entries) < 72:
+            self._state_space_fit = None
+            return
+        lat = float(self.hass.config.latitude) if hasattr(self, "hass") and self.hass is not None else 0.0
+        lon = float(self.hass.config.longitude) if hasattr(self, "hass") and self.hass is not None else 0.0
+        co2_raw = [getattr(e, "co2_ppm", None) for e in entries]
+        co2_vals = co2_excess_series(co2_raw, dt_h=5.0 / 60.0) if any(v is not None for v in co2_raw) else [0.0] * len(entries)
+        obs: list[Observation] = []
+        for idx, (a, b) in enumerate(zip(entries, entries[1:])):
+            dt_h = (b.t - a.t) / 3600.0
+            if dt_h <= 0.0 or dt_h > 0.5 or a.room_c is None or a.outdoor_c is None:
+                continue
+            dt_utc = datetime.datetime.fromtimestamp(a.t, tz=datetime.timezone.utc)
+            i_e, i_n, i_w = solar_directional_basis(
+                lat,
+                lon,
+                dt_utc.hour + dt_utc.minute / 60.0,
+                dt_utc.timetuple().tm_yday,
+            )
+            w_in = humidity_ratio_g_per_kg(a.room_c, a.room_rh_pct) if a.room_rh_pct is not None else None
+            w_out = humidity_ratio_g_per_kg(a.outdoor_c, a.outdoor_rh_pct) if a.outdoor_rh_pct is not None else None
+            p_kw = max(0.0, (a.power_w or 0.0) / 1000.0)
+            obs.append(
+                Observation(
+                    dt_h=dt_h,
+                    t_air_c=a.room_c,
+                    t_out_c=a.outdoor_c,
+                    power_cool_kw=p_kw if a.mode == "cool" else 0.0,
+                    power_heat_kw=p_kw if a.mode == "heat" else 0.0,
+                    power_dry_kw=p_kw if a.mode == "dry" else 0.0,
+                    w_g_per_kg=w_in,
+                    w_out_g_per_kg=w_out,
+                    i_east_w_m2=i_e,
+                    i_north_w_m2=i_n,
+                    i_west_w_m2=i_w,
+                    co2_excess_ppm=co2_vals[idx],
+                    window_open=bool(getattr(a, "window_open", False) or getattr(a, "free_cooling", False)),
+                )
+            )
+        if len(obs) < 48:
+            self._state_space_fit = None
+            return
+        try:
+            fitted = fit_state_space_pem(obs[-288:])
+            # Validate one short rollout from the latest observation.
+            tail_in = [o.to_step_input() for o in obs[-6:]]
+            init_w = obs[-6].w_g_per_kg if obs[-6].w_g_per_kg is not None else 10.0
+            _ = propagate_trajectory(RoomState(obs[-6].t_air_c, obs[-6].t_air_c, init_w, 0.0), fitted.params, tail_in)
+            self._state_space_fit = fitted
+        except Exception:
+            self._state_space_fit = None
 
     def _keep(self, name: str, value: Any) -> Any:
         """Record a new value with the time of the newest reading. With no new value, return the kept one.

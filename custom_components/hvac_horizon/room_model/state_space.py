@@ -73,7 +73,7 @@ MODEL_VERSION = 1
 # ---------------------------------------------------------------------------
 
 
-def saturation_vapour_pressure_hpa(temp_c: float) -> float:
+def _saturation_vapour_pressure_hpa(temp_c: float) -> float:
     """Saturation vapour pressure over liquid water in hPa (Bolton/Magnus formula)."""
     return 6.112 * math.exp((17.67 * temp_c) / (temp_c + 243.5))
 
@@ -85,19 +85,19 @@ def humidity_ratio_g_per_kg(
 ) -> float:
     """Convert temperature (°C) and relative humidity (%) to humidity ratio (g/kg dry air)."""
     rh = max(0.0, min(100.0, rh_pct))
-    e = (rh / 100.0) * saturation_vapour_pressure_hpa(temp_c)
+    e = (rh / 100.0) * _saturation_vapour_pressure_hpa(temp_c)
     denom = max(pressure_hpa - e, 1.0)
     return 621.98 * e / denom
 
 
-def relative_humidity_pct(
+def _relative_humidity_pct(
     temp_c: float,
     w_g_per_kg: float,
     pressure_hpa: float = DEFAULT_PRESSURE_HPA,
 ) -> float:
     """Convert temperature (°C) and humidity ratio (g/kg dry air) to relative humidity (%)."""
     w = max(0.0, w_g_per_kg)
-    e_s = saturation_vapour_pressure_hpa(temp_c)
+    e_s = _saturation_vapour_pressure_hpa(temp_c)
     if e_s <= 0.0:
         return 0.0
     e = (w * pressure_hpa) / (621.98 + w)
@@ -148,7 +148,7 @@ def solar_directional_basis(
     )
 
 
-def co2_excess_regressor(
+def _co2_excess_regressor(
     co2_ppm: float,
     co2_prev_ppm: float | None = None,
     dt_h: float = 0.0,
@@ -543,7 +543,7 @@ def _homogeneous_derivatives(
     return dt_a, dt_m, dw, dg_d
 
 
-def propagate_step(
+def _propagate_step(
     state: RoomState,
     params: StateSpaceParams,
     inp: StepInput,
@@ -581,7 +581,7 @@ def propagate_step(
     return RoomState(t_air_c=t_a, t_mass_c=t_m, w_g_per_kg=w, g_d_k_per_h=g_d)
 
 
-def transition_matrix(
+def _transition_matrix(
     params: StateSpaceParams,
     inp: StepInput,
     max_substep_h: float = DEFAULT_MAX_SUBSTEP_H,
@@ -629,7 +629,7 @@ def propagate_trajectory(
     states: list[RoomState] = []
     cur = initial_state
     for inp in inputs:
-        cur = propagate_step(cur, params, inp, max_substep_h=max_substep_h)
+        cur = _propagate_step(cur, params, inp, max_substep_h=max_substep_h)
         states.append(cur)
     return states
 
@@ -692,8 +692,8 @@ class KalmanObserver:
         """Propagate state and covariance forward across ``inp``."""
         if inp.dt_h <= 0.0:
             return self.state
-        self.state = propagate_step(self.state, self.params, inp)
-        f = transition_matrix(self.params, inp)
+        self.state = _propagate_step(self.state, self.params, inp)
+        f = _transition_matrix(self.params, inp)
         fp = _mat_mul(f, self.cov)
         p_next = _mat_mul(fp, _mat_t(f))
         dt = inp.dt_h
@@ -824,7 +824,7 @@ def _integral_thermal_window(
             if o.window_open or o.dt_h <= 0.0:
                 t_m = o.t_air_c
             else:
-                t_m = propagate_step(
+                t_m = _propagate_step(
                     RoomState(o.t_air_c, t_m, 10.0, 0.0),
                     mass_params,
                     o.to_step_input(),
@@ -852,7 +852,7 @@ def _integral_thermal_window(
         phi[7] += dt * f_air * (o0.i_west_w_m2 * 0.001)
         phi[8] += dt * max(0.0, o0.co2_excess_ppm * 0.001)
         if mass_params is not None:
-            t_m_next = propagate_step(
+            t_m_next = _propagate_step(
                 RoomState(o0.t_air_c, t_m, 10.0, 0.0),
                 mass_params,
                 o0.to_step_input(),
@@ -1170,7 +1170,7 @@ def _thermal_residuals(
     for idx in range(len(observations) - 1):
         obs = observations[idx]
         if obs.dt_h > 0.0 and not obs.window_open:
-            st = propagate_step(
+            st = _propagate_step(
                 RoomState(obs.t_air_c, cur_m, 10.0, 0.0),
                 params,
                 inputs[idx],
@@ -1184,7 +1184,7 @@ def _thermal_residuals(
     for start in starts:
         cur = RoomState(observations[start].t_air_c, t_m_series[start], 10.0, 0.0)
         for step in range(1, max_h + 1):
-            cur = propagate_step(cur, params, inputs[start + step - 1], max_substep_h=max_substep_h)
+            cur = _propagate_step(cur, params, inputs[start + step - 1], max_substep_h=max_substep_h)
             if step in h_set:
                 err = cur.t_air_c - observations[start + step].t_air_c
                 residuals.append(err)
@@ -1242,7 +1242,7 @@ def _fit_moisture_pem(
                 0.0,
             )
             for step in range(1, max_h + 1):
-                cur = propagate_step(cur, p, inputs[s + step - 1], max_substep_h=max_substep_h)
+                cur = _propagate_step(cur, p, inputs[s + step - 1], max_substep_h=max_substep_h)
                 if step in h_set:
                     obs_w = observations[s + step].w_g_per_kg
                     if obs_w is not None:

@@ -22,17 +22,17 @@ from custom_components.hvac_horizon.room_model.state_space import (
     StateSpaceParams,
     StepInput,
     ThermalRLS,
-    co2_excess_regressor,
+    _co2_excess_regressor,
     co2_excess_series,
     dew_point_c,
     fit_state_space_pem,
     humidity_ratio_g_per_kg,
-    propagate_step,
+    _propagate_step,
     propagate_trajectory,
-    relative_humidity_pct,
-    saturation_vapour_pressure_hpa,
+    _relative_humidity_pct,
+    _saturation_vapour_pressure_hpa,
     solar_directional_basis,
-    transition_matrix,
+    _transition_matrix,
 )
 
 
@@ -125,7 +125,7 @@ def _simulate_dataset(
             )
         )
         # Mild unmodelled noise to keep it realistic
-        state = propagate_step(state, true_params, obs[-1].to_step_input())
+        state = _propagate_step(state, true_params, obs[-1].to_step_input())
         if window_open:
             # Rapidly pull indoor air toward outdoor when window is open
             state = RoomState(
@@ -153,12 +153,12 @@ def test_psychrometric_round_trip():
     for temp in (16.0, 22.0, 26.5, 32.0):
         for rh in (25.0, 50.0, 75.0, 92.0):
             w = humidity_ratio_g_per_kg(temp, rh)
-            rh_back = relative_humidity_pct(temp, w)
+            rh_back = _relative_humidity_pct(temp, w)
             assert math.isclose(rh_back, rh, abs_tol=1e-6)
             dp = dew_point_c(temp, rh)
             assert dp <= temp + 1e-6
-            assert saturation_vapour_pressure_hpa(dp) == pytest.approx(
-                saturation_vapour_pressure_hpa(temp) * (rh / 100.0), rel=1e-3
+            assert _saturation_vapour_pressure_hpa(dp) == pytest.approx(
+                _saturation_vapour_pressure_hpa(temp) * (rh / 100.0), rel=1e-3
             )
 
 
@@ -177,9 +177,9 @@ def test_solar_directional_basis_southern_hemisphere():
 
 def test_co2_excess_regressor_and_series():
     # Steady 820 ppm -> excess = 400 ppm
-    assert co2_excess_regressor(820.0, 820.0, dt_h=5 / 60.0, tau_h=1.0) == pytest.approx(400.0)
+    assert _co2_excess_regressor(820.0, 820.0, dt_h=5 / 60.0, tau_h=1.0) == pytest.approx(400.0)
     # Rising 420 -> 520 ppm in 5 min (1200 ppm/h) with tau=1 h -> 100 + 1200 = 1300 ppm
-    assert co2_excess_regressor(520.0, 420.0, dt_h=5 / 60.0, tau_h=1.0) == pytest.approx(1300.0)
+    assert _co2_excess_regressor(520.0, 420.0, dt_h=5 / 60.0, tau_h=1.0) == pytest.approx(1300.0)
     # Series uses central differences
     series = co2_excess_series([420.0, 470.0, 520.0, 520.0], [1 / 12, 1 / 12, 1 / 12, 1 / 12], tau_h=1.0)
     assert series[1] == pytest.approx(50.0 + 600.0, rel=1e-6)
@@ -203,11 +203,11 @@ def test_bilinear_portable_ac_exhaust_only_active_when_cooling():
     )
     init = RoomState(t_air_c=24.0, t_mass_c=24.0, w_g_per_kg=10.0)
     # When P_cool == 0, k_exh must NOT act
-    idle_step = propagate_step(
+    idle_step = _propagate_step(
         init, params, StepInput(dt_h=0.5, t_out_c=34.0, power_cool_kw=0.0, w_out_g_per_kg=18.0)
     )
     # When exh_active=True (e.g. P_cool > 0 with c_cool=0), k_exh pulls hot/humid outdoor air in
-    exh_step = propagate_step(
+    exh_step = _propagate_step(
         init, params, StepInput(dt_h=0.5, t_out_c=34.0, power_cool_kw=0.0, exh_active=True, w_out_g_per_kg=18.0)
     )
     expected_idle_t = 34.0 - 10.0 * math.exp(-0.15 * 0.5)
@@ -220,14 +220,14 @@ def test_bilinear_portable_ac_exhaust_only_active_when_cooling():
 def test_transition_matrix_matches_finite_difference():
     params = StateSpaceParams(k_ao=0.2, k_am=0.9, k_ma=0.25, k_exh=0.4, k_w_ao=0.2, tau_d_h=1.5)
     inp = StepInput(dt_h=5 / 60.0, t_out_c=32.0, power_cool_kw=1.0, w_out_g_per_kg=15.0)
-    f = transition_matrix(params, inp)
+    f = _transition_matrix(params, inp)
     base = RoomState(24.0, 25.0, 11.0, 0.3)
-    y0 = propagate_step(base, params, inp).as_vector()
+    y0 = _propagate_step(base, params, inp).as_vector()
     eps = 1e-5
     for col in range(4):
         v = base.as_vector()
         v[col] += eps
-        y1 = propagate_step(RoomState.from_vector(v), params, inp).as_vector()
+        y1 = _propagate_step(RoomState.from_vector(v), params, inp).as_vector()
         for row in range(4):
             fd = (y1[row] - y0[row]) / eps
             assert f[row][col] == pytest.approx(fd, abs=1e-5)
@@ -342,7 +342,7 @@ def test_kalman_observer_tracks_disturbance_step_within_3_ticks():
 
     # Settle cleanly for 12 ticks with zero disturbance
     for _ in range(12):
-        truth = propagate_step(truth, params, inp)
+        truth = _propagate_step(truth, params, inp)
         est = observer.step(inp, truth.t_air_c, truth.w_g_per_kg)
     assert abs(est.g_d_k_per_h) < 0.05
 
@@ -351,7 +351,7 @@ def test_kalman_observer_tracks_disturbance_step_within_3_ticks():
     step_params = StateSpaceParams(k_ao=0.15, k_am=0.80, k_ma=0.20, c_cool=3.0, g_0=1.10, tau_d_h=1.5)
     tracked_g_d: list[float] = []
     for _ in range(3):
-        truth_with_load = propagate_step(truth_with_load, step_params, inp)
+        truth_with_load = _propagate_step(truth_with_load, step_params, inp)
         est = observer.step(inp, _quantise(truth_with_load.t_air_c, 0.1), truth_with_load.w_g_per_kg)
         tracked_g_d.append(est.g_d_k_per_h)
 
@@ -375,7 +375,7 @@ def test_kalman_observer_filters_quantisation_noise():
     est_sq = 0.0
     steps = 120
     for i in range(steps):
-        truth = propagate_step(truth, params, inp)
+        truth = _propagate_step(truth, params, inp)
         meas = _quantise(truth.t_air_c, 0.1)
         est = observer.step(inp, meas)
         if i >= 12:
