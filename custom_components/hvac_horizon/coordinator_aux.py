@@ -240,9 +240,10 @@ class AuxMixin:
             "cover", "close_cover" if action == "close" else "open_cover", {"entity_id": cover_id}, blocking=True
         )
 
-    async def _write_fan_mode(self, climate_id: str, climate: State, gap_c: float) -> None:
-        """Set the AC fan mode from the room gap. Sends only when the device lists the mode and it differs from the current one."""
-        mode = fan_mode_for_gap(gap_c, climate.attributes.get("fan_modes"))
+    async def _write_fan_mode(self, climate_id: str, climate: State, gap_c: float, *, force_high: bool = False) -> None:
+        """Set the AC fan mode from the room gap, or force 'high' when extracting high PM2.5."""
+        available = climate.attributes.get("fan_modes")
+        mode = "high" if force_high and available and "high" in available else fan_mode_for_gap(gap_c, available)
         if mode is None or climate.attributes.get("fan_mode") == mode:
             return
         await self._send("climate", "set_fan_mode", {"entity_id": climate_id, "fan_mode": mode}, blocking=True)

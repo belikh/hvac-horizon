@@ -516,6 +516,8 @@ class AcMixin:
             elif self._last_written_mode is not None:
                 self._last_written_mode = idle_mode  # the AC matches the idle mode, so no earlier mode is still expected
             if idle_mode == "fan_only":
+                if pm25_smoke and self.settings.get(CONF_AUTO_FAN, False):
+                    await self._write_fan_mode(climate_id, climate, 0.0, force_high=True)
                 self._report_action(result, f"fan: {action.reason}")
             return
         self._was_cooling = climate.state == "cool"
@@ -537,9 +539,9 @@ class AcMixin:
         cool_setpoint = self._regulated_setpoint(climate, cool_setpoint, statistics.median(rooms) if rooms else None, now, heat=False)
         await self._write_setpoint(climate_id, climate, cool_setpoint, now, apply_deadband=True)
         if climate.state == "cool" and rooms:
-            # The fan follows the room gap while the AC was already cooling before this cycle.
+            # The fan follows the room gap while cooling, or forces high when extracting high indoor PM2.5.
             if self.settings.get(CONF_AUTO_FAN, False):
-                await self._write_fan_mode(climate_id, climate, statistics.median(rooms) - self._cool_above_c)
+                await self._write_fan_mode(climate_id, climate, statistics.median(rooms) - self._cool_above_c, force_high=pm25_smoke)
 
     def _report_action(self, result: dict[str, Any], text: str) -> None:
         """Set the action text and the Daily briefing that quotes it."""

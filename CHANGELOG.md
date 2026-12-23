@@ -2,6 +2,11 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.4 (2026-12-23)
+
+- **Boost AC fan to `high` on high indoor `PM2.5`.** When `auto_fan` is enabled and indoor `PM2.5 >= 25 µg/m³`,
+  `_write_fan_mode` forces `fan_mode: high` during `cool` and idle `fan_only` so the AC acts as an extraction fan.
+
 ## 0.12.3 (2026-12-23)
 
 - **Event-driven & 60-second control ticks with 5-minute model sampling.** Added `CONTROL_INTERVAL_S = 60` for the
