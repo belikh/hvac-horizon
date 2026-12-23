@@ -725,6 +725,9 @@
       "ventilation_rate": {
         "name": "Ventilation rate"
       },
+      "air_decay": {
+        "name": "PM2.5 & CO2 decay rates"
+      },
       "humidity": {
         "name": "Humidity status"
       },

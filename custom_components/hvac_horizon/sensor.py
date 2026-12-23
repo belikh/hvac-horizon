@@ -59,7 +59,7 @@ DIAGNOSTIC_DISABLED_KEYS = frozenset(
         "heater_pwm_on", "heater_pid_output", "heater_output_pct", "tpi_output_pct", "safety_output_pct", "heater_feedback",
         "mpc_plan", "mpc_heat_steps", "shed", "restored", "room_fit", "backtest_runs", "rooms_max_age_s", "samples_heat",
         "samples_dry", "forecast_days", "outdoor_forecast_next_c", "solar_factor", "outdoor_bias_now_k", "outdoor_bias_pairs", "trv_offset_k", "valve_opening_pct", "solar_scale", "solar_gain_kw",
-        "ventilation_rate", "fan_speed", "band_action", "house_cooling", "heat_up_min", "boiler_demand", "second_ac",
+        "ventilation_rate", "air_decay", "fan_speed", "band_action", "house_cooling", "heat_up_min", "boiler_demand", "second_ac",
         "economizer", "free_cooling", "fit_corrections", "fit_window_days", "kept_models", "heat_model", "dry_model", "forecast_target", "motion_preset", "price_used_per_kwh", "cover_action", "preheat",
     }
 )

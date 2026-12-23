@@ -17,11 +17,13 @@ from .const import (
     CONF_AC_RATED_W,
     CONF_CLIMATE,
     CONF_CLIMATE_2,
+    CONF_CO2,
     CONF_CONTROL,
     CONF_ENERGY,
     CONF_HUMIDITY,
     CONF_IRRADIANCE,
     CONF_OUTDOOR,
+    CONF_PM25,
     CONF_POWER,
     CONF_POWER_2,
     CONF_PRESENCE,
@@ -420,6 +422,9 @@ class InputsMixin:
             window_open=window_open,
             free_cooling=free_cooling,
             irradiance_wm2=_float(self._optional(CONF_IRRADIANCE)),
+            pm25_ug_m3=_float(self._optional(CONF_PM25)),
+            co2_ppm=_float(self._optional(CONF_CO2)),
+            fan_mode=climate.attributes.get("fan_mode") if climate else None,
         )
 
     def median_room_c(self) -> float | None:

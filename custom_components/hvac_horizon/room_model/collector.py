@@ -42,6 +42,9 @@ class Entry:
     window_open: bool | None = None  # True when a window or door sensor was open; None when unknown
     free_cooling: bool | None = None  # True when free cooling was active; None when unknown
     irradiance_wm2: float | None = None  # solar irradiance sensor reading, W/m2; None when absent
+    pm25_ug_m3: float | None = None  # indoor PM2.5 concentration, ug/m3; None when absent
+    co2_ppm: float | None = None  # indoor CO2 concentration, ppm; None when absent
+    fan_mode: str | None = None  # climate fan_mode at this reading; None when absent
 
 
 def _open_for_air(a: Entry, b: Entry) -> bool:

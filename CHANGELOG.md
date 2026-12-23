@@ -2,6 +2,13 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.7 (2026-12-23)
+
+- **Automatic PM2.5 and CO2 decay-rate learning (`air_decay`).** Added `room_model/air_decay.py` and recorded
+  optional `pm25_ug_m3`, `co2_ppm`, and `fan_mode` fields on `Entry`. Exposes the new diagnostic sensor
+  `air_decay` reporting exponential decay rates (`k_per_h`), half-lives, filtration gap (`k_pm25 - k_co2`),
+  and clearance ETAs (`25 µg/m³` / `800 ppm`) per `(mode, fan_mode)` bucket.
+
 ## 0.12.6 (2026-12-23)
 
 - **Sync manual AC power on/off with the HVAC controller.** Turning the AC off manually at the unit now turns

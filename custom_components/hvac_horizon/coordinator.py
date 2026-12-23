@@ -89,6 +89,7 @@ from custom_components.hvac_horizon.engine.decide import Preset, Settings, cool_
 from custom_components.hvac_horizon.engine.actuators import build_actuator_registry
 from custom_components.hvac_horizon.engine.mpc import MpcRequest, solve_economic_mpc
 from custom_components.hvac_horizon.room_model.occupancy import infer_occupied
+from custom_components.hvac_horizon.room_model.air_decay import air_decay_summary
 from custom_components.hvac_horizon.room_model.state_space import humidity_ratio_g_per_kg
 from custom_components.hvac_horizon.room_model.autotune import RelayTuner
 from custom_components.hvac_horizon.room_model.devices import RoomFit
@@ -542,6 +543,7 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         age_min = 0.0 if self._last_good_price_at is None else (now - self._last_good_price_at) / 60.0
         result["price_used_per_kwh"] = stale_price_fallback(price_now, self._last_good_price, age_min)
         result["ventilation_rate"] = round(ventilation_rate_from_co2(_float(self._optional(CONF_CO2))), 3)
+        result["air_decay"] = air_decay_summary(self._entries)
         self._plan_control(now, result)
         # The plan aims at the effective cool threshold that _plan_control just set, so it matches the decision.
         mpc_fit = self._active_fit()
