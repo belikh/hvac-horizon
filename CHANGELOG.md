@@ -2,6 +2,32 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.0 (2026-12-23)
+
+- **Fleet & primary AC safety fixes.** A heat-only `fleet` no longer orphans the primary AC in `fan_only`;
+  `can_dry` and `can_fan` stay preserved when the primary AC supports them; fleet switch heaters use PWM duty
+  modulation without triggering compressor `min_off_min`, and fleet PWM timers cancel on shutdown and update
+  errors. `CONF_MIN_ON_MIN` now holds normal compressor stops (including `dry`) while keeping safety stops and
+  forbidden user mode changes immediate, and `_state_changed_at` updates only after a confirmed command.
+- **Data, forecast, and smoke protection fixes.** Persisted `cool_kw` in `kept.py` with a
+  `2 h → 30 d → kept → rated` fallback chain wired into `_cool_forecast`, `_precool_start`, and `mpc_plan`.
+  Extended `outdoor.temperature_now()` to clamp next-whole-hour HA weather forecasts so `_learn_outdoor_bias`
+  collects pairs. Extended recorder backfill and live `Entry` with `heater_switch`, `window_open`, `free_cooling`,
+  `room_humidity`, `humidity`, and `irradiance`, excluding open-air intervals from passive/AC fits. Added Amber
+  Express `forecasts` (`start_time`/`per_kwh`) parsing, `CONF_SCHEDULE_BLOCKS` pre-cool fallback, subtropical
+  `_mould_risk` surface-temperature calculation (keeping the sensor truthful and suppressing `raise_cool_thresholds`
+  above `16 °C` dew point), and `PM2.5 >= 25 µg/m³` smoke gating before `_drive_window_actuator`.
+- **2R2C state-space, Economic MPC, occupancy hazard & multi-room coupling.** Added and wired
+  `room_model/state_space.py` (`fit_state_space_pem`, `KalmanObserver`, `ThermalRLS`, auto-solar directional
+  basis, `CO2` excess regressor, humidity ratio, optional single-hose `k_exh` infiltration),
+  `room_model/occupancy.py` (`OccupancyHazardModel` with `tzinfo` support and `infer_occupied`),
+  `engine/actuators.py` (`build_actuator_registry`), `engine/mpc.py` (36-step multi-resolution continuous-state
+  DP with negative-price banking, apparent-temperature comfort loss, `c_switch`, COP arbitrage, `SleepProfile`,
+  and outdoor `PM2.5` infiltration penalty), and `engine/house_coupling.py` (shared-capacity power allocator and
+  continuous `peer_heat_gain_k_per_h`). Fixed the `0.1 °C` rounding trap in `engine/features.py` `_mpc_dp`.
+- **Docs.** Updated `docs-src/` and regenerated `docs/*.md` for `climate` + `heater_switch` vs `fleet` usage
+  and troubleshooting.
+
 ## 0.11.1 (2026-12-23)
 
 - **Accurate cooling deadband explanations & AI summaries.** `decide()` now distinguishes finishing a cooling
