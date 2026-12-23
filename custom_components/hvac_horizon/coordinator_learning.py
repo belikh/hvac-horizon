@@ -197,7 +197,8 @@ class LearningMixin:
         lat = float(self.hass.config.latitude) if hasattr(self, "hass") and self.hass is not None else 0.0
         lon = float(self.hass.config.longitude) if hasattr(self, "hass") and self.hass is not None else 0.0
         co2_raw = [getattr(e, "co2_ppm", None) for e in entries]
-        co2_vals = co2_excess_series(co2_raw, dt_h=5.0 / 60.0) if any(v is not None for v in co2_raw) else [0.0] * len(entries)
+        dt_h_vals = [max(0.0, (b.t - a.t) / 3600.0) for a, b in zip(entries, entries[1:])] + [5.0 / 60.0]
+        co2_vals = co2_excess_series(co2_raw, dt_h_vals) if any(v is not None for v in co2_raw) else [0.0] * len(entries)
         obs: list[Observation] = []
         for idx, (a, b) in enumerate(zip(entries, entries[1:])):
             dt_h = (b.t - a.t) / 3600.0

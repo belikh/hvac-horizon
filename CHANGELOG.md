@@ -2,6 +2,11 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.9 (2026-12-23)
+
+- **Fix `co2_excess_series` call signature in `_refit_state_space`.** Pass `dt_h_values` as a list instead of
+  the invalid `dt_h=` keyword argument so setup succeeds once `Entry.co2_ppm` readings are present.
+
 ## 0.12.8 (2026-12-23)
 
 - **Register `air_decay` sensor enabled by default.** Added `"air_decay"` to `STATUS_KEYS` and
