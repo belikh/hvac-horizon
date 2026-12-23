@@ -146,7 +146,7 @@ Controller gains, output limits and timing. The defaults suit most rooms.
 | `output_max` | Maximum heater output (%) | `100.0` | Upper limit for the heater output. |
 | `output_min_entity` | Minimum heater output from a number entity | unset | When set, its value overrides `output_min`. |
 | `output_max_entity` | Maximum heater output from a number entity | unset | When set, its value overrides `output_max`. |
-| `min_on_min` | Minimum AC on time (not used) | unset | Deprecated and ignored. A stop is never delayed. |
+| `min_on_min` | Minimum AC on time (minutes) | unset | Holds normal compressor stops (including `dry`) until the minimum on-time elapses. Safety stops and forbidden user mode changes stay immediate. |
 | `min_off_min` | Restart delay (minutes) | `3.0` | Restart delay. A start waits this long after the device stopped. 0 disables it. 0 to 120. |
 | `stall_window_s` | Seconds before a silent sensor counts as failed | `900.0` | Range 300 to 3600 seconds. See [[guides/troubleshoot]]. |
 | `setpoint_regulation` | Correct the AC setpoint for its own sensor | `True` | Lowers the setpoint sent to the AC by the gap between the room median and the AC's own `current_temperature`, so an AC whose sensor reads cool still runs. An AC with no such attribute is regulated from power. |

@@ -4,7 +4,7 @@
 
 ## One entry, one room
 
-An entry models one room. Every 5 minutes it runs one tick: read the sensors, store a reading, refit the model when due, forecast, plan the targets and drive the devices. The tick is `HorizonCoordinator._async_update_data()`. See [Architecture](../develop/architecture.md).
+An entry models one room. Every 60 seconds (and on room, window, PM2.5, price, presence, motion, or climate state changes) it runs one control tick: check safety gates, plan targets, and drive the devices. Every 5 minutes it appends a model sample and refits when due (`SAMPLE_INTERVAL_S = 300`). The tick is `HorizonCoordinator._async_update_data()`. Alongside the 1R1C fit, v0.12 runs a 2R2C humidity state-space fit (`room_model/state_space.py`), occupancy inference (`room_model/occupancy.py`), a unified actuator registry (`engine/actuators.py`), a shadow Economic MPC solver (`engine/mpc.py`), and house-level power coupling (`engine/house_coupling.py`). See [Architecture](../develop/architecture.md).
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../diagrams/tick-dark.svg"><img alt="The eight steps of one tick: read the sensors, store one reading, refit every 12 readings, forecast, set the targets, decide for the AC and the heater, drive the devices with control on, and publish to the sensors." src="../diagrams/tick-light.svg"></picture></p>
 
@@ -162,7 +162,7 @@ The entry stores its readings, the room model, the kept models, the thermostat's
 - <a id="term-preset"></a>**preset**: One of comfort, eco, boost and away. Each has its own cool threshold and heat target.
 - <a id="term-restart-delay"></a>**restart delay**: The time a device stays off before it may start again, 3 minutes by default.
 - <a id="term-room-model"></a>**room model**: The three learned values k, c and g that describe how the room gains heat and how the AC cools it.
-- <a id="term-tick"></a>**tick**: One run of the control loop. It happens every 5 minutes and after each change on the room thermostat.
+- <a id="term-tick"></a>**tick**: One run of the control loop. It runs every 60 seconds and on key state changes (room, window, PM2.5, price, presence, motion, climate); thermal model sampling runs every 5 minutes.
 
 **See also**
 

@@ -9,7 +9,7 @@ status: draft
 
 ## One entry, one room
 
-An entry models one room. Every 5 minutes it runs one tick: read the sensors, store a reading, refit the model when due, forecast, plan the targets and drive the devices. The tick is `HorizonCoordinator._async_update_data()`. See [[develop/architecture]].
+An entry models one room. Every 60 seconds (and on room, window, PM2.5, price, presence, motion, or climate state changes) it runs one control tick: check safety gates, plan targets, and drive the devices. Every 5 minutes it appends a model sample and refits when due (`SAMPLE_INTERVAL_S = 300`). The tick is `HorizonCoordinator._async_update_data()`. Alongside the 1R1C fit, v0.12 runs a 2R2C humidity state-space fit (`room_model/state_space.py`), occupancy inference (`room_model/occupancy.py`), a unified actuator registry (`engine/actuators.py`), a shadow Economic MPC solver (`engine/mpc.py`), and house-level power coupling (`engine/house_coupling.py`). See [[develop/architecture]].
 
 ::diagram tick The eight steps of one tick: read the sensors, store one reading, refit every 12 readings, forecast, set the targets, decide for the AC and the heater, drive the devices with control on, and publish to the sensors.
 

@@ -105,7 +105,7 @@ actions:
 
 When the AC setpoint differs from the value HVAC Horizon last wrote by more than 0.05 K, HVAC Horizon treats it as your change. It sends no commands for 30 minutes. Each new change starts a new 30 minutes.
 
-Turning the AC off at the unit, with its remote or on its own entity starts the same 30 minutes. This applies to the first AC, once it has reported the mode HVAC Horizon set. After the 30 minutes the AC starts again when the room still needs it. An AC that you turn on again in the same mode within the 30 minutes keeps running, and HVAC Horizon takes that mode as the one it set. After any other mode change at the unit, HVAC Horizon sets its own mode again and raises `HVAC Horizon mode does not match`.
+Turning the AC off at the unit, with its remote or on its own entity starts the same 30 minutes. This applies to the first AC, once it has reported the mode HVAC Horizon set in the current session. Restoring a saved mode after a Home Assistant restart resets `_mode_written_at` so a reboot does not arm the 30-minute inhibit. After the 30 minutes the AC starts again when the room still needs it. An AC that you turn on again in the same mode within the 30 minutes keeps running, and HVAC Horizon takes that mode as the one it set. After any other mode change at the unit, HVAC Horizon sets its own mode again and raises `HVAC Horizon mode does not match`.
 
 Four commands still go out in that time: a stall stop, every heater turn-off, a window close, and off from the room thermostat.
 
