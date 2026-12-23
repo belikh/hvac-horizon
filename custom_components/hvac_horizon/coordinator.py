@@ -39,6 +39,7 @@ from .const import (
     CONF_MOTION_AWAY_MIN,
     CONF_MPC_HEAT_PLAN,
     CONF_OUTDOOR,
+    CONF_PRESENCE,
     CONF_PRICE,
     CONF_ROOM_HUMIDITY,
     CONF_SCHEDULE_BLOCKS,
@@ -80,6 +81,10 @@ from custom_components.hvac_horizon.room_model.kept import Kept
 from custom_components.hvac_horizon.room_model.mode_models import RateFit
 from custom_components.hvac_horizon.room_model.pid import Pid
 from custom_components.hvac_horizon.engine.decide import Preset, Settings, cool_above_c, raise_cool_thresholds
+from custom_components.hvac_horizon.engine.actuators import build_actuator_registry
+from custom_components.hvac_horizon.engine.mpc import MpcRequest, solve_economic_mpc
+from custom_components.hvac_horizon.room_model.occupancy import infer_occupied
+from custom_components.hvac_horizon.room_model.state_space import humidity_ratio_g_per_kg
 from custom_components.hvac_horizon.room_model.autotune import RelayTuner
 from custom_components.hvac_horizon.room_model.devices import RoomFit
 from custom_components.hvac_horizon.engine.features import (
@@ -475,6 +480,12 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
             self._last_motion_at = now
         motion_delay_min = max(1.0, float(self.settings.get(CONF_MOTION_AWAY_MIN, DEFAULT_MOTION_AWAY_MIN)))
         result["motion_preset"] = motion_preset(motion_on, (now - self._last_motion_at) / 60.0, away_delay_min=motion_delay_min)
+        co2_now = _float(self._optional(CONF_CO2))
+        result["inferred_occupied"] = infer_occupied(
+            motion=motion_on,
+            presence=result["occupancy"] == "home" if self.settings.get(CONF_PRESENCE) else None,
+            co2_excess_ppm=max(0.0, co2_now - 420.0) if co2_now is not None else None,
+        )
         low, high = comfort_band(self.comfort_c)
         rooms_now = self._rooms()
         result["band_action"] = band_action(statistics.median(rooms_now), low, high) if rooms_now else None
@@ -545,6 +556,42 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
                                 outdoor_series=series,
                             )
                         ]
+                if cool_kw > 0.0:
+                    room_c_now = statistics.median(rooms_econ)
+                    room_rh_now = _float(self._optional(CONF_ROOM_HUMIDITY))
+                    if room_rh_now is None:
+                        room_rh_now = 50.0
+                    climate_state = self.hass.states.get(self._ac_id)
+                    primary_modes = climate_state.attributes.get("hvac_modes") if climate_state is not None else None
+                    actuators = build_actuator_registry(
+                        self.settings,
+                        primary_modes=primary_modes,
+                        default_cool_kw=cool_kw,
+                    )
+                    if actuators:
+                        econ = solve_economic_mpc(
+                            MpcRequest(
+                                actuators=actuators,
+                                t_air_c=room_c_now,
+                                humidity_pct=room_rh_now,
+                                humidity_w=humidity_ratio_g_per_kg(room_c_now, room_rh_now),
+                                t_low_c=self._heat_target_c,
+                                t_high_c=self._cool_above_c,
+                                outdoor_c=outdoor_now,
+                                prices_per_kwh=step_prices,
+                                step_minutes=[float(MPC_STEP_MIN)] * len(step_prices),
+                                k_ao=mpc_fit.k,
+                                start_hour=dt_util.now().hour + dt_util.now().minute / 60.0,
+                                free_cool_blocked=pm25_smoke,
+                            )
+                        )
+                        result["economic_mpc"] = {
+                            "action": econ.steps[0].mode if econ.steps else "idle",
+                            "actuator": econ.steps[0].actuator_id if econ.steps else None,
+                            "total_cost": round(econ.total_cost, 4),
+                            "compressor_starts": econ.compressor_starts,
+                            "solve_ms": round(econ.solve_ms, 2),
+                        }
         pid_rooms = self._rooms()
         pid_outdoor = self._outdoor_now()
         heater_configured = bool(self.settings.get(CONF_CONTROL)) and bool(self._heater_switch())
