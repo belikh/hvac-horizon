@@ -16,7 +16,20 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from custom_components.hvac_horizon.room_model.outdoor import OutdoorBias
-from .const import CONF_OUTDOOR, CONF_POWER, CONF_ROOM_SENSORS, DOMAIN, MAX_ENTRIES, SAMPLE_INTERVAL_S
+from .const import (
+    CONF_HEATER_SWITCH,
+    CONF_HUMIDITY,
+    CONF_IRRADIANCE,
+    CONF_OUTDOOR,
+    CONF_POWER,
+    CONF_ROOM_HUMIDITY,
+    CONF_ROOM_SENSORS,
+    CONF_WINDOW,
+    CONF_WINDOW_ACTUATOR,
+    DOMAIN,
+    MAX_ENTRIES,
+    SAMPLE_INTERVAL_S,
+)
 from custom_components.hvac_horizon.room_model.collector import Entry, entries_from_history
 from custom_components.hvac_horizon.room_model.model import Fit
 from custom_components.hvac_horizon.room_model import kept
@@ -104,7 +117,14 @@ class StoreMixin:
         if not power_id:
             return 0  # the history of the AC's power is what the readings are built from
         climate_id = self._ac_id if self.has_ac else None
-        entity_ids = room_ids + [outdoor_id, power_id] + ([climate_id] if climate_id else [])
+        heater_id = self.settings.get(CONF_HEATER_SWITCH)
+        window_id = self.settings.get(CONF_WINDOW)
+        free_cool_id = self.settings.get(CONF_WINDOW_ACTUATOR)
+        room_rh_id = self.settings.get(CONF_ROOM_HUMIDITY)
+        humidity_id = self.settings.get(CONF_HUMIDITY)
+        irradiance_id = self.settings.get(CONF_IRRADIANCE)
+        optional_ids = [eid for eid in (climate_id, heater_id, window_id, free_cool_id, room_rh_id, humidity_id, irradiance_id) if eid]
+        entity_ids = room_ids + [outdoor_id, power_id] + optional_ids
         try:
             states = await get_instance(self.hass).async_add_executor_job(
                 lambda: get_significant_states(
@@ -160,6 +180,12 @@ class StoreMixin:
         built = entries_from_history(
             rooms, points(outdoor_id), points(power_id),
             aligned_start, now_ts, modes=modes,
+            heater_switch=None if not heater_id else mode_points(heater_id),
+            window_open=None if not window_id else mode_points(window_id),
+            free_cooling=None if not free_cool_id else mode_points(free_cool_id),
+            room_humidity=None if not room_rh_id else points(room_rh_id),
+            humidity=None if not humidity_id else points(humidity_id),
+            irradiance=None if not irradiance_id else points(irradiance_id),
         )
         if not built:
             return 0

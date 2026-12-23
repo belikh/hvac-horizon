@@ -20,6 +20,7 @@ from .const import (
     CONF_CONTROL,
     CONF_ENERGY,
     CONF_HUMIDITY,
+    CONF_IRRADIANCE,
     CONF_OUTDOOR,
     CONF_POWER,
     CONF_POWER_2,
@@ -28,6 +29,7 @@ from .const import (
     CONF_ROOM_HUMIDITY,
     CONF_ROOM_SENSORS,
     CONF_STALL_WINDOW_S,
+    CONF_WINDOW,
     DEFAULT_AWAY_DELAY_MIN,
     DOMAIN,
 )
@@ -79,8 +81,11 @@ class InputsMixin:
     hass: HomeAssistant
 
     def _mould_risk(self) -> bool:
-        """Mould risk from the room humidity and the outdoor temperature as a cold-surface proxy.
+        """Mould risk from the room humidity and an estimated interior wall surface temperature.
 
+        Estimates the cold interior wall surface temperature as T_surf = T_room - 0.20 * max(0.0, T_room - T_out)
+        instead of passing the raw outdoor temperature. When the indoor dew point exceeds 16 °C (humid subtropical
+        conditions), raising the setpoint worsens moisture, so mould risk is not flagged.
         Needs the room humidity sensor. Without it the risk is reported as not present.
         """
         room_rh = _float(self._optional(CONF_ROOM_HUMIDITY))
@@ -88,7 +93,11 @@ class InputsMixin:
         outdoor = self._outdoor_now()
         if room_rh is None or not 0.0 <= room_rh <= 100.0 or not rooms or outdoor is None:
             return False
-        surface = surface_humidity(room_rh, statistics.median(rooms), outdoor)
+        room_c = statistics.median(rooms)
+        if dew_point_c(room_c, room_rh) > 16.0:
+            return False
+        surface_c = room_c - 0.20 * max(0.0, room_c - outdoor)
+        surface = surface_humidity(room_rh, room_c, surface_c)
         return mould_risk(surface)
 
     def _occupancy_mode(self, now: float) -> str:
@@ -391,6 +400,10 @@ class InputsMixin:
         setpoint = self._device_setpoint()
         price = _float(self._optional(CONF_PRICE))
         second_w = _float(self._optional(CONF_POWER_2)) if self.settings.get(CONF_CLIMATE_2) else None
+        window_state = self._optional(CONF_WINDOW)
+        window_open = None if window_state is None else (True if window_state.state == "on" else False if window_state.state == "off" else None)
+        fc = getattr(self, "_free_cooling", None)
+        free_cooling = (fc.phase == "running") if fc is not None else None
         return Entry(
             t=now,
             room_c=statistics.median(rooms),
@@ -407,6 +420,9 @@ class InputsMixin:
             device_kw=self._fleet_kw(),
             room_humidity_pct=_float(self._optional(CONF_ROOM_HUMIDITY)),
             solar_kw=self._solar_gain(),
+            window_open=window_open,
+            free_cooling=free_cooling,
+            irradiance_wm2=_float(self._optional(CONF_IRRADIANCE)),
         )
 
     def median_room_c(self) -> float | None:

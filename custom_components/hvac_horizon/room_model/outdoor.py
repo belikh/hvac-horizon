@@ -127,9 +127,19 @@ def condition_now(points: list[HourlyPoint], now: float) -> str | None:
 
 
 def temperature_now(points: list[HourlyPoint], now: float) -> float | None:
-    """The raw forecast temperature at `now`, interpolated between hours. None when `now` is outside the forecast span."""
-    if not points or now < points[0].t or now > points[-1].t:
+    """The raw forecast temperature at `now`, interpolated between hours.
+
+    When the first forecast point is up to one hour ahead (common when Home Assistant hourly forecasts start
+    at the next whole hour), the first point is returned rather than None. Returns None when there are no points,
+    the first point is more than one hour ahead, or `now` is past the last point.
+    """
+    if not points or now > points[-1].t:
         return None
+    gap = points[0].t - now
+    if gap > 3600.0:
+        return None
+    if gap > 0.0:
+        return points[0].temp_c
     return _interpolate([p.t for p in points], [p.temp_c for p in points], now)
 
 

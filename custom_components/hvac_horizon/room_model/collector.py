@@ -39,6 +39,14 @@ class Entry:
     device_kw: dict[str, float] | None = None  # kW of each fleet device at this reading, by device_id; None without a fleet
     room_humidity_pct: float | None = None  # room relative humidity; None without a room humidity sensor
     solar_kw: float | None = None  # solar gain on the window, kW; None without a window area
+    window_open: bool | None = None  # True when a window or door sensor was open; None when unknown
+    free_cooling: bool | None = None  # True when free cooling was active; None when unknown
+    irradiance_wm2: float | None = None  # solar irradiance sensor reading, W/m2; None when absent
+
+
+def _open_for_air(a: Entry, b: Entry) -> bool:
+    """True when either reading had a window open or free cooling active."""
+    return bool(a.window_open or b.window_open or a.free_cooling or b.free_cooling)
 
 
 def _running_kw(power_w: float) -> float:
@@ -113,7 +121,7 @@ def heat_pairs_from_entries(entries: list[Entry]) -> list[tuple[Sample, float]]:
     out: list[tuple[Sample, float]] = []
     for a, b in zip(ordered, ordered[1:]):
         gap = b.t - a.t
-        if abs(gap - STEP_S) > TOLERANCE_S:
+        if abs(gap - STEP_S) > TOLERANCE_S or _open_for_air(a, b):
             continue
         kw = _interval_power_kw(a, b)
         if _interval_kind(a, b, kw) not in ("off", "cool"):
@@ -137,7 +145,7 @@ def mode_samples_from_entries(entries: list[Entry], kind: str) -> list[Sample]:
     out: list[Sample] = []
     for a, b in zip(ordered, ordered[1:]):
         gap = b.t - a.t
-        if abs(gap - STEP_S) > TOLERANCE_S or (b.heat_pct or 0.0) > 0:
+        if abs(gap - STEP_S) > TOLERANCE_S or (b.heat_pct or 0.0) > 0 or _open_for_air(a, b):
             continue
         kw = _interval_power_kw(a, b)
         if _interval_kind(a, b, kw) == kind:
@@ -151,7 +159,7 @@ def humidity_rates_from_entries(entries: list[Entry], kind: str) -> list[tuple[f
     out: list[tuple[float, float]] = []
     for a, b in zip(ordered, ordered[1:]):
         gap = b.t - a.t
-        if abs(gap - STEP_S) > TOLERANCE_S or a.room_humidity_pct is None or b.room_humidity_pct is None:
+        if abs(gap - STEP_S) > TOLERANCE_S or a.room_humidity_pct is None or b.room_humidity_pct is None or _open_for_air(a, b):
             continue
         kw = _interval_power_kw(a, b)
         if _interval_kind(a, b, kw) == kind:
@@ -168,7 +176,7 @@ def room_samples_from_entries(entries: list[Entry]) -> list[RoomSample]:
     out: list[RoomSample] = []
     for a, b in zip(ordered, ordered[1:]):
         gap = b.t - a.t
-        if abs(gap - STEP_S) > TOLERANCE_S:
+        if abs(gap - STEP_S) > TOLERANCE_S or _open_for_air(a, b):
             continue
         ac_kw = _interval_power_kw(a, b)
         if _interval_kind(a, b, ac_kw) not in ("off", "cool"):
@@ -192,7 +200,7 @@ def fleet_samples_from_entries(entries: list[Entry]) -> list[RoomSample]:
     ordered = sorted(entries, key=lambda e: e.t)
     out: list[RoomSample] = []
     for a, b in zip(ordered, ordered[1:]):
-        if abs((b.t - a.t) - STEP_S) > TOLERANCE_S or not a.device_kw:
+        if abs((b.t - a.t) - STEP_S) > TOLERANCE_S or not a.device_kw or _open_for_air(a, b):
             continue
         out.append(
             RoomSample(
@@ -220,6 +228,30 @@ def running_power_kw(entries: list[Entry], now: float, window_s: float = 7200.0,
     if not on:
         return None
     return sum(on) / len(on)
+
+
+def running_power_fallback_kw(
+    entries: list[Entry],
+    now: float,
+    *,
+    kept_cool_kw: float | None = None,
+    rated_w: float | None = None,
+    window_s: float = 7200.0,
+    long_window_s: float = 30.0 * 86400.0,
+    field: str = "power_w",
+) -> float:
+    """Running AC power in kW using the fallback chain: recent window -> long window -> kept -> rated -> 0.0."""
+    recent = running_power_kw(entries, now, window_s=window_s, field=field)
+    if recent is not None and recent > 0:
+        return recent
+    older = running_power_kw(entries, now, window_s=long_window_s, field=field)
+    if older is not None and older > 0:
+        return older
+    if kept_cool_kw is not None and kept_cool_kw > 0:
+        return float(kept_cool_kw)
+    if rated_w is not None and rated_w > 0:
+        return float(rated_w) / 1000.0
+    return 0.0
 
 
 def price_slots(forecast: list[tuple[float, float]], now: float, default_step_s: float = 1800.0) -> list[PriceSlot]:
@@ -294,12 +326,21 @@ def entries_from_history(
     end: float,
     step: float = STEP_S,
     modes: list[tuple[float, str | None]] | None = None,
+    *,
+    heater_switch: list[tuple[float, str | None]] | None = None,
+    window_open: list[tuple[float, str | None]] | None = None,
+    free_cooling: list[tuple[float, str | None]] | None = None,
+    room_humidity: list[tuple[float, float | None]] | None = None,
+    humidity: list[tuple[float, float | None]] | None = None,
+    irradiance: list[tuple[float, float | None]] | None = None,
 ) -> list[Entry]:
     """Readings on the fixed grid from recorder histories, for the grid times where every input has a value.
 
     `rooms` is one history per room sensor. The room value is the median of the sensors that have a value.
     Power and outdoor values are taken as recorded. When `modes` is given, grid times with missing, unavailable
     or unknown mode are skipped so unlabelled running intervals never pollute cooling fits.
+    Optional histories (`heater_switch`, `window_open`, `free_cooling`, `room_humidity`, `humidity`, `irradiance`)
+    are aligned on the same grid when supplied and leave missing slots as None.
     """
     if not rooms:
         return []
@@ -307,6 +348,12 @@ def entries_from_history(
     outdoor_grid = _resample_states(outdoor, start, end, step)
     power_grid = _resample_states(power, start, end, step)
     mode_grid = None if modes is None else _resample_text(modes, start, end, step)
+    heater_grid = None if heater_switch is None else _resample_text(heater_switch, start, end, step)
+    window_grid = None if window_open is None else _resample_text(window_open, start, end, step)
+    free_cool_grid = None if free_cooling is None else _resample_text(free_cooling, start, end, step)
+    room_rh_grid = None if room_humidity is None else _resample_states(room_humidity, start, end, step)
+    humidity_grid = None if humidity is None else _resample_states(humidity, start, end, step)
+    irradiance_grid = None if irradiance is None else _resample_states(irradiance, start, end, step)
     out: list[Entry] = []
     for idx, (t, out_v) in enumerate(outdoor_grid):
         power_v = power_grid[idx][1]
@@ -323,7 +370,27 @@ def entries_from_history(
         room_values.sort()
         mid = len(room_values) // 2
         room_c = room_values[mid] if len(room_values) % 2 else (room_values[mid - 1] + room_values[mid]) / 2
-        out.append(Entry(t=t, room_c=room_c, outdoor_c=out_v, power_w=power_v, mode=mode_v))
+        heat_raw = None if heater_grid is None else heater_grid[idx][1]
+        heat_pct = 100.0 if heat_raw == "on" else (0.0 if heat_raw == "off" else None)
+        win_raw = None if window_grid is None else window_grid[idx][1]
+        win_open = True if win_raw == "on" else (False if win_raw == "off" else None)
+        fc_raw = None if free_cool_grid is None else free_cool_grid[idx][1]
+        fc_on = True if fc_raw in ("on", "open", "running") else (False if fc_raw in ("off", "closed", "idle") else None)
+        out.append(
+            Entry(
+                t=t,
+                room_c=room_c,
+                outdoor_c=out_v,
+                power_w=power_v,
+                mode=mode_v,
+                humidity_pct=None if humidity_grid is None else humidity_grid[idx][1],
+                heat_pct=heat_pct,
+                room_humidity_pct=None if room_rh_grid is None else room_rh_grid[idx][1],
+                window_open=win_open,
+                free_cooling=fc_on,
+                irradiance_wm2=None if irradiance_grid is None else irradiance_grid[idx][1],
+            )
+        )
     return out
 
 

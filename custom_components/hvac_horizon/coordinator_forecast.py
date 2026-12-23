@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_AC_RATED_W,
     CONF_CLIMATE,
     CONF_CONTROL,
     CONF_HEATER_POWER_W,
@@ -26,6 +27,7 @@ from .const import (
     CONF_PRICE_EXPENSIVE,
     CONF_ROOM_HUMIDITY,
     CONF_SCHEDULE,
+    CONF_SCHEDULE_BLOCKS,
     CONF_WEATHER,
     CONF_WINDOW_AREA_M2,
     CONF_WINDOW_AZIMUTH,
@@ -33,9 +35,10 @@ from .const import (
     DEFAULT_PRICE_EXPENSIVE,
     DEFAULT_WINDOW_AZIMUTH,
     FORECAST_FRESH_S,
+    KEEP_DAYS,
     SAMPLE_INTERVAL_S,
 )
-from custom_components.hvac_horizon.room_model.collector import Entry, price_slots, running_power_kw
+from custom_components.hvac_horizon.room_model.collector import Entry, price_slots, running_power_fallback_kw, running_power_kw
 from custom_components.hvac_horizon.room_model.model import Fit, fit_confidence
 from custom_components.hvac_horizon.engine.decide import Preset
 from custom_components.hvac_horizon.room_model.devices import RoomFit, forecast_fit
@@ -288,16 +291,46 @@ class ForecastMixin:
         irradiance = window_irradiance(clear_sky_irradiance(elevation), elevation, azimuth, window_az)
         return sun_heat_gain(irradiance, float(area))
 
+    def _cool_power_kw(self, now: float) -> float:
+        """Running AC cooling power in kW: 2 h -> 30 d -> kept cool_kw -> rated watts / 1000 -> 0.0."""
+        recent = running_power_kw(self._entries, now)
+        if recent is not None and recent > 0:
+            if hasattr(self, "_kept") and self._entries:
+                self._kept["cool_kw"] = (recent, self._entries[-1].t)
+            return recent
+        older = running_power_kw(self._entries, now, window_s=KEEP_DAYS * 86400.0)
+        if older is not None and older > 0:
+            if hasattr(self, "_kept") and self._entries:
+                self._kept["cool_kw"] = (older, self._entries[-1].t)
+            return older
+        kept_item = getattr(self, "_kept", {}).get("cool_kw")
+        kept_kw = kept_item[0] if isinstance(kept_item, tuple) and kept_item else None
+        return running_power_fallback_kw(
+            self._entries,
+            now,
+            kept_cool_kw=kept_kw,
+            rated_w=self.settings.get(CONF_AC_RATED_W),
+            long_window_s=KEEP_DAYS * 86400.0,
+        )
+
     def _price_forecast(self, now: float) -> list:
         state = self._optional(CONF_PRICE)
         if state is None:
             return []
-        pairs = []
-        for item in state.attributes.get("forecast", []) or []:
-            try:
-                pairs.append((datetime.fromisoformat(item["time"]).timestamp(), float(item["value"])))
-            except (KeyError, TypeError, ValueError):
-                continue
+        pairs: list[tuple[float, float]] = []
+        raw_forecast = state.attributes.get("forecast")
+        if raw_forecast:
+            for item in raw_forecast:
+                try:
+                    pairs.append((datetime.fromisoformat(item["time"]).timestamp(), float(item["value"])))
+                except (KeyError, TypeError, ValueError):
+                    continue
+        if not pairs:
+            for item in state.attributes.get("forecasts") or []:
+                try:
+                    pairs.append((datetime.fromisoformat(item["start_time"]).timestamp(), float(item["per_kwh"])))
+                except (KeyError, TypeError, ValueError):
+                    continue
         return price_slots(pairs, now)
 
     def _price_thresholds(self) -> tuple[float, float]:
@@ -350,40 +383,57 @@ class ForecastMixin:
         return heat_target_c, "waiting", needed
 
     def _precool_start(self, now: float, rooms: list[float]) -> float | None:
-        """Pre-cool start from the planner. Needs a schedule entity whose next_event attribute is an ISO time."""
+        """Pre-cool start from the planner. Uses a schedule entity's next_event or falls back to CONF_SCHEDULE_BLOCKS."""
         schedule = self._optional(CONF_SCHEDULE)
         active = self._active_fit()
-        if schedule is None:
-            self._precool_status = "No schedule configured"
-            return None
         if active is None:
             self._precool_status = "Waiting for room thermal model"
             return None
-        raw = schedule.attributes.get("next_event")
-        deadline, problem = _parse_deadline(raw)
-        if problem is not None:
-            if self._precool_warned != problem:
-                self._precool_warned = problem
-                _LOGGER.warning("Pre-cool ignored: %s", problem)
-            self._precool_status = f"no deadline: {problem}"
-            return None
-        self._precool_warned = None
-        if deadline is None:
-            self._precool_status = "No upcoming event on schedule"
-            return None
+        deadline: float | None = None
+        if schedule is not None:
+            raw = schedule.attributes.get("next_event")
+            deadline, problem = _parse_deadline(raw)
+            if problem is not None:
+                if self._precool_warned != problem:
+                    self._precool_warned = problem
+                    _LOGGER.warning("Pre-cool ignored: %s", problem)
+                self._precool_status = f"no deadline: {problem}"
+                return None
+            self._precool_warned = None
+            if deadline is None:
+                self._precool_status = "No upcoming event on schedule"
+                return None
+        else:
+            raw_blocks = self.settings.get(CONF_SCHEDULE_BLOCKS) or []
+            if not raw_blocks:
+                self._precool_status = "No schedule configured"
+                return None
+            blocks = [ScheduleBlock(float(b["start_h"]), float(b["end_h"]), str(b["preset"])) for b in raw_blocks]
+            local_now = datetime.fromtimestamp(now, dt_util.get_default_time_zone())
+            now_h = local_now.hour + local_now.minute / 60.0
+            lead_min = minutes_until_preset(now_h, blocks, Preset.COMFORT.value)
+            if lead_min is None:
+                self._precool_status = "No upcoming comfort block on schedule"
+                return None
+            self._precool_warned = None
+            deadline = now + lead_min * 60.0
         climate = self.hass.states.get(self._ac_id)
         outdoor = self._outdoor_now()
         setpoint = self.comfort_c
         if climate is None or outdoor is None or not rooms:
             self._precool_status = "Waiting for temperature sensors"
             return None
-        power_kw = running_power_kw(self._entries, now) or 0.0
+        power_kw = self._cool_power_kw(now)
         if power_kw <= 0:
             self._precool_status = "Waiting for first AC run to measure power"
             return None
         minutes = (deadline - now) / 60.0
+        fit_for_plan = active
+        if self._corrections is not None and self._corrections.terms:
+            room_rh = _float(self._optional(CONF_ROOM_HUMIDITY))
+            fit_for_plan = apply(active, self._corrections, outdoor, self._solar_ahead()(0.0), room_rh)
         start = precool_start_in_min(
-            active,
+            fit_for_plan,
             statistics.median(rooms),
             setpoint,
             outdoor,
@@ -620,7 +670,7 @@ class ForecastMixin:
 
         power_kw = (self._ac_power_w() or 0.0) / 1000.0
         if power_kw < 0.2:
-            power_kw = running_power_kw(self._entries, now) or 0.0
+            power_kw = self._cool_power_kw(now)
         if power_kw <= 0:
             result.update(status="no running power yet")
             return result

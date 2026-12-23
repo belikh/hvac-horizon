@@ -16,7 +16,7 @@ from .model import Fit
 from .tpi import TpiFit
 
 TYPES: dict[str, type] = {"fit": Fit, "tpi": TpiFit, "ac_heat": RateFit, "dry": RateFit, "corrections": Corrections}
-NUMBERS = ("heat_rate", "ac_heat_kw", "dry_kw")
+NUMBERS = ("heat_rate", "ac_heat_kw", "dry_kw", "cool_kw")
 NOT_NEGATIVE = ("k", "c", "rate")
 LIMIT = 1e6  # a stored coefficient beyond this is damage
 
