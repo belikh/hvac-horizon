@@ -92,6 +92,7 @@ from custom_components.hvac_horizon.engine.features import (
     comfort_energy_setpoint,
     corrected_setpoint,
     cover_action,
+    dew_point_c,
     drying_needed,
     economizer_phase,
     effective_home,
@@ -339,6 +340,8 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         # Timers scheduled by this entry must not fire after it unloads.
         self._cancel_recheck()
         self._cancel_pwm_timers()
+        if hasattr(self, "_cancel_fleet_pwm"):
+            self._cancel_fleet_pwm()
         await super().async_shutdown()
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -359,6 +362,8 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
                 self._heater_gated = True
                 self._pwm_output_pct = 0.0
                 self._cancel_pwm_timers()
+                if hasattr(self, "_cancel_fleet_pwm"):
+                    self._cancel_fleet_pwm()
                 try:
                     await self._async_heater_step(now, result)
                 except Exception:  # the original error is the one to raise
@@ -425,6 +430,10 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         self._window_advice_open = result["window_advice"] == "open"
         outdoor_now = self._outdoor_now()
         rooms_econ = self._rooms()
+        pm25_smoke = self._pm25_blocks_outdoor_cooling()
+        if pm25_smoke:
+            result["window_advice"] = "close"
+            self._window_advice_open = False
         if outdoor_now is not None and rooms_econ:
             phase = economizer_phase(
                 outdoor_now,
@@ -434,8 +443,8 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
                 cool_above_c=self._cool_above_c,
                 is_open=self._economizer_open,
             )
-            if self._humid_air_blocks(statistics.median(rooms_econ), outdoor_now):
-                phase = "off"  # outdoor air is more humid than the room, so it stays outside
+            if self._humid_air_blocks(statistics.median(rooms_econ), outdoor_now) or pm25_smoke:
+                phase = "off"  # humid or smoky outdoor air stays outside
             self._economizer_open = phase != "off"
             if phase == "off":
                 self._minutes_in_open = 0.0
@@ -449,6 +458,10 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
             result["boiler_demand"] = boiler_demand(statistics.median(rooms_econ), low_edge, source)
             # Heat mode is the user's order to heat, so the outdoor limit applies in auto and dry only.
             result["heating_allowed"] = self.user_mode == "heat" or outdoor_allows("heat", outdoor_now)
+        elif pm25_smoke:
+            result["economizer"] = "off"
+            self._economizer_open = False
+            self._minutes_in_open = 0.0
         await self._drive_window_actuator(result)
         result["free_cooling"] = self._free_cooling.phase
         # The motion preset sets occupancy in _plan_control. The idle clock starts at the first tick, as presence does.
@@ -778,7 +791,17 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         shown_comfort = vacation_target(vacation_on, float(self.settings.get(CONF_VACATION_C, DEFAULT_VACATION_C)), comfort_raw)
         self._cool_shown_c = cool_above_c(replace(settings, comfort_c=shown_comfort), someone_home)
         # Mould risk raises the cooling threshold of every preset by one degree. The heat target is unchanged.
-        settings = raise_cool_thresholds(settings, mould)
+        # Mould risk raises the cooling threshold by 1 K except when indoor dew point > 16 C
+        # (subtropical humidity where raising the setpoint worsens moisture).
+        mould_bump = mould
+        if mould_bump:
+            room_rh = _float(self._optional(CONF_ROOM_HUMIDITY))
+            rooms_m = self._rooms()
+            if room_rh is not None and rooms_m:
+                dp = dew_point_c(statistics.median(rooms_m), room_rh)
+                if dp is not None and dp > 16.0:
+                    mould_bump = False
+        settings = raise_cool_thresholds(settings, mould_bump)
         self._settings = settings
         self._cool_above_c = cool_above_c(settings, someone_home)
         heat_target_c = min(heat_target_c, self._cool_above_c)

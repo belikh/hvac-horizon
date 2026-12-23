@@ -84,9 +84,8 @@ class InputsMixin:
         """Mould risk from the room humidity and an estimated interior wall surface temperature.
 
         Estimates the cold interior wall surface temperature as T_surf = T_room - 0.20 * max(0.0, T_room - T_out)
-        instead of passing the raw outdoor temperature. When the indoor dew point exceeds 16 °C (humid subtropical
-        conditions), raising the setpoint worsens moisture, so mould risk is not flagged.
-        Needs the room humidity sensor. Without it the risk is reported as not present.
+        instead of passing the raw outdoor temperature. Needs the room humidity sensor. Without it the risk is
+        reported as not present. (Suppression of setpoint raising at high dew point happens in _plan_control.)
         """
         room_rh = _float(self._optional(CONF_ROOM_HUMIDITY))
         rooms = self._rooms()
@@ -94,8 +93,6 @@ class InputsMixin:
         if room_rh is None or not 0.0 <= room_rh <= 100.0 or not rooms or outdoor is None:
             return False
         room_c = statistics.median(rooms)
-        if dew_point_c(room_c, room_rh) > 16.0:
-            return False
         surface_c = room_c - 0.20 * max(0.0, room_c - outdoor)
         surface = surface_humidity(room_rh, room_c, surface_c)
         return mould_risk(surface)

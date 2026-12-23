@@ -157,8 +157,8 @@ Controller gains, output limits and timing. The defaults suit most rooms.
 
 For a room with one AC and one heater plug, leave `fleet` empty and configure `climate` with `heater_switch`. Use `fleet` when HVAC Horizon must choose between multiple coolers or multiple heaters in the same room.
 
-:::warning Single-AC control stops when a fleet entry has an entity
-If any device in `fleet` sets `entity_id`, HVAC Horizon skips the single-AC control path and drives only the entities listed in `fleet`. A heat-only `fleet` never commands the primary AC, leaving it in its last state (for example `fan_only`), and `ac_setpoint_sent_c` stays empty. The fleet path also disables `dry`, `dry_for_humidity`, `coil_dry`, `fan_only`, `peer_setpoint_mode` and `second_ac`. To avoid this, remove the heater from `fleet` and use `heater_switch`, or add the primary AC to `fleet` as a `cool` device.
+:::warning Cooling fleet entries take over primary AC control
+If a device in `fleet` has `kind: cool` and sets `entity_id`, HVAC Horizon drives coolers through the fleet path instead of the single-AC path. Make sure the primary AC is listed in `fleet` if you add any cooler with an entity. A heat-only `fleet` still drives the primary AC for cooling.
 :::
 
 The **Room devices** step adds one device per submit. Each device is stored with these keys.

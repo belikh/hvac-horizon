@@ -321,8 +321,6 @@ class FleetMixin:
                 self._cancel_fleet_pwm(device.device_id)
             if (state == "on") == target_on:
                 return True
-            if target_on and not self._hold_fleet_start(device, running, now):
-                return False
             self._fleet_changed_at[device.device_id] = now
             await self._drive_switch(device.entity_id, target_on)
             return True

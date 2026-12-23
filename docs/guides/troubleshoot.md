@@ -159,7 +159,7 @@ Check these signs when the room is above its cool threshold and the AC does not 
 - **AC setpoint sent** (`ac_setpoint_sent_c`) and **AC sensor offset** (`ac_sensor_offset_k`) are unknown.
 - **Active room devices** (`dispatch`) lists a heater and has `"cool": []`.
 
-This happens when a device in `fleet` has an `entity_id` and the primary AC is not in `fleet`. HVAC Horizon switches to the fleet path and drives only the entities listed in `fleet`, so the AC keeps its previous state (for example `fan_only` with `fan_when_idle` enabled).
+This happens on older versions (before the heat-only fleet fix) or when a cooler in `fleet` has an `entity_id` and the primary AC is not in `fleet`. HVAC Horizon then drives only the coolers listed in `fleet`, so the primary AC keeps its previous state (for example `fan_only` with `fan_when_idle` enabled).
 
 Fix it in one of two ways:
 

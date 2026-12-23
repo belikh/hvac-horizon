@@ -423,7 +423,12 @@ class AcMixin:
         if wanted_mode == "cool" and climate.state != "cool" and not self._group_start_ok(now):
             result["action"] = "cool: waiting for compressor group"
             return
-        running = climate.state in ("cool", "heat")
+        running = climate.state in ("cool", "heat", "dry")
+        mode_change_stop = (
+            (climate.state == "cool" and not self.cooling_permitted)
+            or (climate.state == "heat" and not self.heating_permitted)
+            or (climate.state == "dry" and not ac_dry_allowed)
+        )
         if climate.state != wanted_mode and (running or wanted_mode == "cool"):
             if wanted_mode == "cool":
                 wait = self._restart_wait(climate.state in ("cool", "heat", "dry"), climate, self._state_changed_at, now)
@@ -431,13 +436,12 @@ class AcMixin:
                     self._hold_start(wait, None)
                     result["action"] = "cool: waiting for restart delay"
                     return
-            elif running and not safety_stop:
+            elif running and not safety_stop and not mode_change_stop:
                 on_wait = self._min_on_wait(True, climate, self._state_changed_at, now)
                 if on_wait > 0:
                     self._pending_stop_min = on_wait
                     self._report_action(result, f"{climate.state}: holding for minimum on-time")
                     return
-            self._state_changed_at = now
         # Write only what differs from the device's current state, so a manual change is not overwritten every cycle.
         if action.mode is Mode.OFF and self._peer_setpoint_requested() and not stalled:
             # A warmer peer room asks for a cooler setpoint. The AC is off, so the write only stores the target.
@@ -505,6 +509,7 @@ class AcMixin:
             idle_mode = "fan_only" if idle_fan_ok and "fan_only" in (climate.attributes.get("hvac_modes") or ()) else "off"
             if climate.state != idle_mode:
                 if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": idle_mode}, blocking=True):
+                    self._state_changed_at = now
                     self._last_sent_min = now / 60.0
                     self._last_written_mode = idle_mode
                     self._coil_dry_sent = False
@@ -518,6 +523,7 @@ class AcMixin:
         if climate.state != "cool":
             self._record_group_start(now)
             if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "cool"}, blocking=True):
+                self._state_changed_at = now
                 self._last_sent_min = now / 60.0
                 self._last_written_mode = "cool"
                 self._last_start_min["climate_1"] = now / 60.0

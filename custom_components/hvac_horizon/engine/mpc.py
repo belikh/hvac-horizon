@@ -706,6 +706,8 @@ def solve_economic_mpc(req: MpcRequest) -> MpcPlan:
             comf_cost = occ_weights[i] * dt_h * c_cold * (under + 0.5 * under * under)
         if sleeping and sleep_noise_rate > 0.0 and act.noise_rank > 0:
             comf_cost += dt_h * sleep_noise_rate * act.noise_rank
+        if pm25_infil_rate > 0.0 and act.k_exh > 0.0:
+            comf_cost += dt_h * pm25_infil_rate * act.k_exh
         if started:
             comp_starts += 1
         tot_energy += e_cost

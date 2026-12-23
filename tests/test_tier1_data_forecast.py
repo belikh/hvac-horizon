@@ -266,17 +266,16 @@ def test_open_window_and_free_cooling_excluded_from_model_fitting() -> None:
 
 def test_mould_risk_uses_wall_surface_temp_and_ignores_subtropical_dew_point() -> None:
     settings = {CONF_ROOM_HUMIDITY: "sensor.rh"}
-    # Subtropical humid room: 26 C, 70% RH -> dew point ~20.1 C (> 16 C). Must NOT raise setpoint!
-    subtropical = _FakeInputs(settings, {"sensor.rh": _FakeState("70")}, outdoor=22.0, rooms=[26.0])
-    assert subtropical._mould_risk() is False
+    # Very low RH (< 1.0%) must never crash when dew_point_c returns None.
+    bone_dry = _FakeInputs(settings, {"sensor.rh": _FakeState("0.5")}, outdoor=22.0, rooms=[26.0])
+    assert bone_dry._mould_risk() is False
 
-    # Mild cool exterior with moderate indoor RH: 21 C, 65% RH -> dew point ~14.2 C (<= 16 C).
-    # Raw outdoor 10 C would wrongly flag 100% surface RH, but wall T_surf = 21 - 0.2*(21-10) = 18.8 C -> ~74% RH (< 80%).
+    # Mild cool exterior with moderate indoor RH: raw outdoor 10 C would wrongly flag 100% surface RH,
+    # but wall T_surf = 21 - 0.2*(21-10) = 18.8 C -> ~74% RH (< 80%).
     mild = _FakeInputs(settings, {"sensor.rh": _FakeState("65")}, outdoor=10.0, rooms=[21.0])
     assert mild._mould_risk() is False
 
-    # Cold winter exterior with high RH: 20 C, 72% RH -> dew point ~14.8 C (<= 16 C).
-    # Wall T_surf = 20 - 0.2*(20-2) = 16.4 C -> surface RH > 80%.
+    # Cold winter exterior with high RH: wall T_surf = 20 - 0.2*(20-2) = 16.4 C -> surface RH > 80%.
     cold = _FakeInputs(settings, {"sensor.rh": _FakeState("72")}, outdoor=2.0, rooms=[20.0])
     assert cold._mould_risk() is True
 
