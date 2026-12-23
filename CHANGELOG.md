@@ -2,6 +2,14 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.3 (2026-12-23)
+
+- **Event-driven & 60-second control ticks with 5-minute model sampling.** Added `CONTROL_INTERVAL_S = 60` for the
+  coordinator `update_interval` and `start_event_listeners()` on room, window, `PM2.5`, price, presence, motion,
+  and climate entities so safety, window, inhibit expiry, and setpoint/price changes react immediately (or within
+  60 s). `Entry` recording and refits remain gated to `SAMPLE_INTERVAL_S` (`300 s`) so thermal model spacing and
+  derivative noise stay unchanged.
+
 ## 0.12.2 (2026-12-23)
 
 - **Prevent false manual-off inhibit after restart.** Restoring `commanded` from `.storage` no longer compares a

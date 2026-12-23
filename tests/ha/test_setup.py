@@ -937,10 +937,11 @@ async def test_reset_learning_service_clears_samples(hass, enable_custom_integra
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     before = entry.runtime_data.data["samples"]
-    assert before >= 2
+    assert before >= 1
     await hass.services.async_call(DOMAIN, "reset_learning", {"entry_id": entry.entry_id}, blocking=True)
+    assert entry.runtime_data._entries == []
     await refresh(hass, entry)
-    assert entry.runtime_data.data["samples"] < before
+    assert entry.runtime_data.data["samples"] == 1
 
 
 async def test_lock_needs_pin_and_blocks_control(hass, enable_custom_integrations, config_data):

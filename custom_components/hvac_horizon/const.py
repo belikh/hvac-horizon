@@ -10,7 +10,8 @@ CONF_ROOM_SENSORS = "room_sensors"
 CONF_OUTDOOR = "outdoor"
 CONF_PRICE = "price"
 
-SAMPLE_INTERVAL_S = 300
+CONTROL_INTERVAL_S = 60  # control/status tick interval; faster reaction to smoke, windows and inhibit expiry
+SAMPLE_INTERVAL_S = 300  # thermal model sampling interval; keeps dT/dt spacing uniform and matches 5-min pricing
 AUTOTUNE_TIME_LIMIT_MIN = 120.0  # a relay test that has not finished by then ends and the heater goes off
 AUTOTUNE_MIN_RISE_K = 2.0  # the setpoint must be at least this far above the room
 AUTOTUNE_MIN_SETPOINT_C = 15.0

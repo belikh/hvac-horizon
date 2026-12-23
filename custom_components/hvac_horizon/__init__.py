@@ -174,6 +174,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, _on_stop))
     entry.async_on_unload(coordinator.start_watchdog())
+    entry.async_on_unload(coordinator.start_event_listeners())
     sync_accuracy_panel(hass)
     _remove_sensors_that_became_binary_sensors(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

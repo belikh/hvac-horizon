@@ -12,7 +12,8 @@ from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -39,9 +40,11 @@ from .const import (
     CONF_MOTION_AWAY_MIN,
     CONF_MPC_HEAT_PLAN,
     CONF_OUTDOOR,
+    CONF_PM25,
     CONF_PRESENCE,
     CONF_PRICE,
     CONF_ROOM_HUMIDITY,
+    CONF_ROOM_SENSORS,
     CONF_SCHEDULE_BLOCKS,
     CONF_SHED_LOADS,
     CONF_SHED_MAX_W,
@@ -54,6 +57,7 @@ from .const import (
     CONF_VACATION_C,
     CONF_VALVE,
     CONF_WHOLE_HOUSE_POWER,
+    CONF_WINDOW,
     CONF_WINDOW_DELAY_MIN,
     COVER_SOLAR_THRESHOLD_KW,
     DEFAULT_AWAY_C,
@@ -70,6 +74,7 @@ from .const import (
     HEATER_ALGORITHM_TPI,
     KEEP_DAYS,
     MAX_ENTRIES,
+    CONTROL_INTERVAL_S,
     SAMPLE_INTERVAL_S,
     STORE_VERSION,
     TRV_HISTORY,
@@ -162,7 +167,7 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
             _LOGGER,
             config_entry=entry,
             name=f"{DOMAIN} {entry.title}",
-            update_interval=timedelta(seconds=SAMPLE_INTERVAL_S),
+            update_interval=timedelta(seconds=CONTROL_INTERVAL_S),
         )
         self.entry = entry
         self._store: Store[dict[str, Any]] = _HorizonStore(hass, STORE_VERSION, f"{DOMAIN}.{entry.entry_id}")
@@ -341,6 +346,35 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         self._written_mode = mode
         self._mode_written_at = dt_util.utcnow().timestamp()
 
+    def start_event_listeners(self) -> Callable[[], None]:
+        """Trigger a debounced control refresh when key room, safety, or price entities change."""
+        watched: set[str] = set()
+        for key in (CONF_WINDOW, CONF_PM25, CONF_PRICE, CONF_MOTION, CONF_CLIMATE):
+            val = self.settings.get(key)
+            if isinstance(val, str) and val:
+                watched.add(val)
+        for key in (CONF_ROOM_SENSORS, CONF_PRESENCE):
+            raw = self.settings.get(key)
+            if isinstance(raw, (list, tuple)):
+                watched.update(e for e in raw if isinstance(e, str) and e)
+            elif isinstance(raw, str) and raw:
+                watched.update(e.strip() for e in raw.split(",") if e.strip())
+        if not watched:
+            return lambda: None
+
+        async def _on_state_change(event: Event) -> None:
+            if not self.hass.is_running:
+                return
+            new_state = event.data.get("new_state")
+            old_state = event.data.get("old_state")
+            if new_state is None:
+                return
+            if old_state is not None and old_state.state == new_state.state:
+                return
+            await self.async_request_refresh()
+
+        return async_track_state_change_event(self.hass, sorted(watched), _on_state_change)
+
     async def async_shutdown(self) -> None:
         # Timers scheduled by this entry must not fire after it unloads.
         self._cancel_recheck()
@@ -385,8 +419,9 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         if self._rooms() and self._outdoor_now() is not None:
             self._inputs_seen = True
         reading = self._read_inputs(now)
-        interval_mean = self._take_interval_mean(now) if self.settings.get(CONF_POWER) else None
-        if reading is not None:
+        sample_due = not self._entries or now - self._entries[-1].t >= SAMPLE_INTERVAL_S - 10.0
+        if reading is not None and sample_due:
+            interval_mean = self._take_interval_mean(now) if self.settings.get(CONF_POWER) else None
             reading = replace(reading, power_mean_w=interval_mean)
             self._entries.append(reading)
             self._entries = self._entries[-MAX_ENTRIES:]
