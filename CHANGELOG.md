@@ -2,6 +2,12 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.5 (2026-12-23)
+
+- **Start `fan_only` at `high` when idle and indoor `PM2.5 >= 25 µg/m³`.** If the AC is otherwise off/idle
+  (and not stalled or user-off), high indoor `PM2.5` now switches it to `fan_only` at `high` fan speed rather
+  than waiting for `fan_when_idle`.
+
 ## 0.12.4 (2026-12-23)
 
 - **Boost AC fan to `high` on high indoor `PM2.5`.** When `auto_fan` is enabled and indoor `PM2.5 >= 25 µg/m³`,

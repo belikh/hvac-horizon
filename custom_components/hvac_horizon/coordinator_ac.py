@@ -506,7 +506,12 @@ class AcMixin:
                     self._report_action(result, f"dry: the dehumidifier runs, humidity {humidity.reason}")
                 elif ac_dry_allowed:
                     self._report_action(result, "dry: waiting for compressor group")
-            idle_mode = "fan_only" if idle_fan_ok and "fan_only" in (climate.attributes.get("hvac_modes") or ()) else "off"
+            idle_mode = (
+                "fan_only"
+                if (idle_fan_ok or (pm25_smoke and not stalled and not self._user_off))
+                and "fan_only" in (climate.attributes.get("hvac_modes") or ())
+                else "off"
+            )
             if climate.state != idle_mode:
                 if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": idle_mode}, blocking=True):
                     self._state_changed_at = now
