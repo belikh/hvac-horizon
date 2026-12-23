@@ -1028,11 +1028,16 @@ def _mpc_dp(
 ) -> list[bool]:
     """Plan the on or off state per step. `rate(temp, power_kw, outdoor_c)` is dT/dt in K/h, and the grid runs 15 K up from `low`.
 
-    The state is the temperature bucket. Each step costs the discomfort at its start, plus the energy cost when on.
+    Each bucket tracks its exact continuous temperature so small drifts (e.g. |dT/dt| < 0.20 K/h) accumulate across
+    the horizon instead of being erased by per-step rounding to the 0.1 C grid. Each step costs the discomfort at
+    its start, plus the energy cost when on.
     """
     bucket = 0.1
+    high = low + 15.0
     n = int(round(15.0 / bucket)) + 1
-    temps = [low + i * bucket for i in range(n)]
+
+    def clamp_temp(temp: float) -> float:
+        return min(high, max(low, temp))
 
     def index(temp: float) -> int:
         return min(n - 1, max(0, int(round((temp - low) / bucket))))
@@ -1044,47 +1049,42 @@ def _mpc_dp(
     def advance(temp: float, power_kw: float, outdoor: float) -> float:
         for _ in range(substeps):
             temp += rate(temp, power_kw, outdoor) * dt_h
-        return temp
-
-    discomfort = [discomfort_at(t) for t in temps]
-    # Transitions depend on the outdoor value only, so steps with the same value share one table.
-    tables: dict[float, tuple[list[int], list[int]]] = {}
-
-    def transitions(step: int) -> tuple[list[int], list[int]]:
-        outdoor = outdoor_c if outdoor_series is None else round(outdoor_series((step + 0.5) * step_min), 1)
-        if outdoor not in tables:
-            tables[outdoor] = (
-                [index(advance(t, 0.0, outdoor)) for t in temps],
-                [index(advance(t, running_kw, outdoor)) for t in temps],
-            )
-        return tables[outdoor]
+        return clamp_temp(temp)
 
     hours = step_min / 60.0
     horizon = len(prices)
-    cost_to_go = [0.0] * n
-    best_action = [[False] * n for _ in range(horizon)]
-    steps = [transitions(i) for i in range(horizon)]
-    for i in range(horizon - 1, -1, -1):
-        nxt_off, nxt_on = steps[i]
-        energy_cost = cost_weight * prices[i] * running_kw * hours
-        new_cost = [0.0] * n
-        for b in range(n):
-            off = discomfort[b] + cost_to_go[nxt_off[b]]
-            on = discomfort[b] + energy_cost + cost_to_go[nxt_on[b]]
-            if on < off:
-                new_cost[b] = on
-                best_action[i][b] = True
-            else:
-                new_cost[b] = off
-        cost_to_go = new_cost
+    # Forward DP: each active bucket maps to (cumulative_cost, exact_continuous_temp).
+    start_temp = clamp_temp(room_c)
+    states: dict[int, tuple[float, float]] = {index(start_temp): (0.0, start_temp)}
+    # Back-pointers per step: bucket -> (parent_bucket, action_taken).
+    parents: list[dict[int, tuple[int, bool]]] = []
 
-    plan: list[bool] = []
-    state = index(room_c)
     for i in range(horizon):
-        action = best_action[i][state]
-        plan.append(action)
-        nxt_off, nxt_on = steps[i]
-        state = nxt_on[state] if action else nxt_off[state]
+        outdoor = outdoor_c if outdoor_series is None else round(outdoor_series((i + 0.5) * step_min), 1)
+        energy_cost = cost_weight * prices[i] * running_kw * hours
+        next_states: dict[int, tuple[float, float]] = {}
+        step_parents: dict[int, tuple[int, bool]] = {}
+        for b, (cur_cost, cur_temp) in states.items():
+            base_cost = cur_cost + discomfort_at(cur_temp)
+            # Process False before True with strict `<` so ties prefer staying off.
+            for action in (False, True):
+                nxt_temp = advance(cur_temp, running_kw if action else 0.0, outdoor)
+                nxt_b = index(nxt_temp)
+                nxt_cost = base_cost + (energy_cost if action else 0.0)
+                existing = next_states.get(nxt_b)
+                if existing is None or nxt_cost < existing[0]:
+                    next_states[nxt_b] = (nxt_cost, nxt_temp)
+                    step_parents[nxt_b] = (b, action)
+        states = next_states
+        parents.append(step_parents)
+
+    end_b = min(states, key=lambda b: states[b][0])
+    plan = [False] * horizon
+    cur_b = end_b
+    for i in range(horizon - 1, -1, -1):
+        parent_b, action = parents[i][cur_b]
+        plan[i] = action
+        cur_b = parent_b
     return plan
 
 

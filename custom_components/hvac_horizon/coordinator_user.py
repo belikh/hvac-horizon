@@ -197,24 +197,26 @@ class UserMixin:
 
     @property
     def can_dry(self) -> bool:
-        """True when the entry can dehumidify: a dehumidifier switch, or a first AC that lists a dry mode.
+        """True when the entry can dehumidify: a dehumidifier switch, or a primary AC that lists a dry mode.
 
-        An AC whose mode list is not known yet counts as able. A room run by fleet climates has no dry path for the AC.
+        Preserved even when CONF_FLEET is non-empty so a heat-only fleet does not hide dry mode on the AC.
+        An AC whose mode list is not known yet counts as able.
         """
         data = self.settings
         if data.get(CONF_DEHUMIDIFIER):
             return True
-        if not self.has_ac or any(device.entity_id for device in self._fleet()):
+        if not self.has_ac:
             return False
         return self._ac_lists("dry")
 
     @property
     def can_fan(self) -> bool:
-        """True when the first AC lists a fan mode. An AC whose mode list is not known yet counts as able.
+        """True when the primary AC lists a fan mode.
 
-        A room run by fleet climates has no fan path for the AC.
+        Preserved even when CONF_FLEET is non-empty so a heat-only fleet does not hide fan_only mode on the AC.
+        An AC whose mode list is not known yet counts as able.
         """
-        if not self.has_ac or any(device.entity_id for device in self._fleet()):
+        if not self.has_ac:
             return False
         return self._ac_lists("fan_only")
 

@@ -31,6 +31,7 @@ from .const import (
     CONF_HOUSE_SEALED,
     CONF_HUMIDIFIER,
     CONF_MIN_OFF_MIN,
+    CONF_MIN_ON_MIN,
     CONF_MPC_HEAT_PLAN,
     CONF_NIGHT_PLAN_ACT,
     CONF_OUTDOOR,
@@ -75,9 +76,11 @@ from custom_components.hvac_horizon.engine.features import (
     whole_house_fan_allowed,
     window_open_pause,
 )
+from custom_components.hvac_horizon.engine.fleet import COOL
 from custom_components.hvac_horizon.coordinator_common import AUTO_CHANGEOVER_MIN, AUTO_CHANGEOVER_OVERRIDE_K, DRY_FLOOR_BELOW_HEAT_K, _float
 
 
+PM25_SMOKE_ON_UGM3 = 25.0  # matches air_quality_ventilation default pm25_on
 REGULATION_OFFSET_ALPHA = 0.25  # EMA weight on the raw AC-to-room offset, to damp whole-degree AC sensor steps
 REGULATION_STEP_HYSTERESIS = 0.25  # extra fraction of a device step required before stepping off the last sent setpoint
 
@@ -143,6 +146,7 @@ class AcMixin:
         """
         self._cancel_recheck()
         self._pending_waits = []
+        self._pending_stop_min = None
         self._regulation_sent_c = None
         self._regulation_offset_k = None
         try:
@@ -263,8 +267,21 @@ class AcMixin:
                     action = Action(Mode.OFF, None, "night hold: AC does not start")
                 else:
                     action = Action(Mode.COOL, comfort_c, "night hold: setpoint holds comfort")
-        # Free cooling comes before the AC. The whole-house fan runs when the room is above the cool threshold and
-        # outdoors is cooler. While it runs, or while this entry holds the window open, the AC does not cool.
+        # Free cooling comes before the AC. Smoke (PM2.5 >= pm25_on) blocks window advice, economizer, whole-house fan
+        # and window actuator cooling so smoky outdoor air is never drawn inside.
+        window_paused = window_open_pause(window_open_min, window_delay_min)
+        pm25_smoke = self._pm25_blocks_outdoor_cooling()
+        if pm25_smoke:
+            result["window_advice"] = "close"
+            result["economizer"] = "off"
+            if hasattr(self, "_window_advice_open"):
+                self._window_advice_open = False
+            if hasattr(self, "_economizer_open"):
+                self._economizer_open = False
+            if hasattr(self, "_minutes_in_open"):
+                self._minutes_in_open = 0.0
+            if hasattr(self, "_drive_window_actuator"):
+                await self._drive_window_actuator(result)
         free_rooms = self._rooms()
         free_room_c = statistics.median(free_rooms) if free_rooms else None
         self._update_free_cooling(free_room_c)
@@ -275,6 +292,7 @@ class AcMixin:
             and self.cooling_permitted
             and not self._user_off
             and not stalled
+            and not pm25_smoke
             and not self._free_cooling_gave_up
             and whole_house_fan_allowed(
                 bool(self.settings.get(CONF_HOUSE_SEALED, False)),
@@ -381,21 +399,26 @@ class AcMixin:
             and action.mode is Mode.OFF
             and action.reason.startswith(("at or below ", "within "))
         )
-        # The first AC's block below returns early on several paths, so the second AC is driven before it.
-        if any(d.entity_id for d in self._fleet()):
-            # Fleet devices with an entity replace the single-AC path: the dispatch drives every cooler and heater of the room.
-            await self._drive_fleet(now, result, action, stalled, idle_fan_ok=idle_fan_ok)
-            return
-        await self._drive_second_ac(action, result, now, climate, stalled)
+        # The first AC's block below returns early on several paths, so the second AC and fleet run before it.
+        # A heat-only fleet (no cooler with an entity_id) must never orphan the primary AC in fan_only or off.
+        safety_stop = stalled or self._user_off or not lock_allows_control(self._locked) or window_paused
+        fleet = self._fleet()
+        if any(d.entity_id for d in fleet):
+            await self._drive_fleet(now, result, action, stalled, idle_fan_ok=idle_fan_ok, safety_stop=safety_stop)
+            if any(d.kind == COOL and d.entity_id for d in fleet):
+                return
+        await self._drive_second_ac(action, result, now, climate, stalled, safety_stop=safety_stop)
         if climate is None or climate.state in ("unavailable", "unknown"):
             return
         self._check_mode(climate.state)
-        if rooms and not mpc_idled and self._ac_heat_wanted(action, result, statistics.median(rooms), window_open_pause(window_open_min, window_delay_min)):
+        fleet_heating = bool((result.get("dispatch") or {}).get("heat"))
+        if rooms and not mpc_idled and not fleet_heating and self._ac_heat_wanted(action, result, statistics.median(rooms), window_paused):
             result["action"] = "heat: room below heat threshold"
             if await self._drive_ac_heat(climate_id, climate, now):
                 result["action"] = "heat: waiting for restart delay"
             return
-        # A stop is never held. A start after a stop waits for the restart delay (min_off_min; 0 disables it).
+        # Normal compressor stops respect min_on_min. Safety stops (stall, user_off, locked, window_open_pause, watchdog)
+        # are always immediate. Starts after a stop wait for the restart delay (min_off_min; 0 disables it).
         wanted_mode = "cool" if action.mode is Mode.COOL else "off"
         if wanted_mode == "cool" and climate.state != "cool" and not self._group_start_ok(now):
             result["action"] = "cool: waiting for compressor group"
@@ -407,6 +430,12 @@ class AcMixin:
                 if wait > 0:
                     self._hold_start(wait, None)
                     result["action"] = "cool: waiting for restart delay"
+                    return
+            elif running and not safety_stop:
+                on_wait = self._min_on_wait(True, climate, self._state_changed_at, now)
+                if on_wait > 0:
+                    self._pending_stop_min = on_wait
+                    self._report_action(result, f"{climate.state}: holding for minimum on-time")
                     return
             self._state_changed_at = now
         # Write only what differs from the device's current state, so a manual change is not overwritten every cycle.
@@ -734,7 +763,29 @@ class AcMixin:
         self._was_cooling = now_cooling
         return handled
 
-    async def _drive_second_ac(self, action: Any, result: dict[str, Any], now: float, first: State | None, stalled: bool) -> None:
+    def _pm25_blocks_outdoor_cooling(self) -> bool:
+        """True when PM2.5 meets or exceeds the smoke protection threshold (25 ug/m3)."""
+        pm25 = _float(self._optional(CONF_PM25))
+        return pm25 is not None and pm25 >= PM25_SMOKE_ON_UGM3
+
+    def _min_on_wait(self, running: bool, state: State | None, own_changed_at: float | None, now: float) -> float:
+        """Minutes a running compressor must remain on before a normal stop. 0 when off, disabled, or elapsed."""
+        if not running:
+            return 0.0
+        raw = self.settings.get(CONF_MIN_ON_MIN)
+        if raw is None or raw == "":
+            return 0.0
+        try:
+            minutes = float(raw)
+        except (TypeError, ValueError):
+            return 0.0
+        if minutes <= 0.0:
+            return 0.0
+        return restart_wait_min(self._since_min(state, own_changed_at, now), minutes)
+
+    async def _drive_second_ac(
+        self, action: Any, result: dict[str, Any], now: float, first: State | None, stalled: bool, *, safety_stop: bool = False
+    ) -> None:
         """Send the first AC's cool or off decision to the optional second AC. Called only on the control path."""
         result["second_ac"] = "idle"
         climate_2_id = self.settings.get(CONF_CLIMATE_2)
@@ -768,6 +819,11 @@ class AcMixin:
                 ):
                     result["second_ac"] = "driven"
         elif action.mode is Mode.OFF and second.state != "off":
+            if second.state in ("cool", "heat") and not safety_stop:
+                on_wait = self._min_on_wait(True, second, self._second_changed_at, now)
+                if on_wait > 0:
+                    result["second_ac"] = "holding for minimum on-time"
+                    return
             if await self._send("climate", "set_hvac_mode", {"entity_id": climate_2_id, "hvac_mode": "off"}, blocking=True):
                 self._second_ac_commanded_on = False
                 self._second_changed_at = now
@@ -852,6 +908,11 @@ class AcMixin:
         With no held start, `pending` names the gate that keeps a wanted heater off, or is None.
         """
         if not self._pending_waits:
+            stop_wait = getattr(self, "_pending_stop_min", None)
+            if stop_wait is not None and stop_wait > 0:
+                result["pending"] = f"stop in {max(1, math.ceil(stop_wait - 1e-9))} min: minimum on-time"
+                self._recheck_cancel = async_call_later(self.hass, stop_wait * 60.0 + 1.0, self._async_recheck)
+                return
             result["pending"] = self._heat_hold_text(result)
             return
         wait_min, name = min(self._pending_waits, key=lambda held: held[0])
