@@ -78,6 +78,9 @@ class MpcRequest:
     sleep_profile: SleepProfile = field(default_factory=SleepProfile)
     ac_heat_cop_fn: Callable[[float], float] | None = None
     free_cool_blocked: bool = False
+    outdoor_pm25: float | None = None
+    pm25_limit: float = 25.0
+    pm25_infiltration_cost_per_ug_h: float = 0.01
     free_cool_min_delta_c: float = 1.5
     free_cool_k_per_h: float = 0.8
     dry_latent_g_per_kg_h: float = 2.0
@@ -435,7 +438,15 @@ def solve_economic_mpc(req: MpcRequest) -> MpcPlan:
     beam_width = req.beam_width
     max_pareto = max(1, req.max_pareto_per_bucket)
     c_switch_base = req.c_switch
-    free_cool_blocked = req.free_cool_blocked
+    free_cool_blocked = req.free_cool_blocked or (
+        req.outdoor_pm25 is not None and req.outdoor_pm25 >= req.pm25_limit
+    )
+    pm25_excess = (
+        max(0.0, req.outdoor_pm25 - req.pm25_limit)
+        if req.outdoor_pm25 is not None
+        else 0.0
+    )
+    pm25_infil_rate = pm25_excess * req.pm25_infiltration_cost_per_ug_h
     free_cool_min_delta = req.free_cool_min_delta_c
     free_cool_k = req.free_cool_k_per_h
 
@@ -503,6 +514,8 @@ def solve_economic_mpc(req: MpcRequest) -> MpcPlan:
             a11, a12, b1, a21, a22, b2 = _linear_2r2c_step(k_ao_eff, k_am, k_ma, r_a, dt_h, substeps)
             bw = one_minus_ew * (out_w + a.w_rate_g_per_kg_h / k_w) if k_w > 0.0 else a.w_rate_g_per_kg_h * dt_h
             fixed_cost = price * a.power_kw * dt_h
+            if pm25_infil_rate > 0.0 and a.k_exh > 0.0:
+                fixed_cost += dt_h * pm25_infil_rate * a.k_exh
             if sleeping and sleep_noise_rate > 0.0 and a.noise_rank > 0:
                 fixed_cost += dt_h * sleep_noise_rate * a.noise_rank
             act_maps.append((a11, a12, b1, a21, a22, b2, bw, fixed_cost, a.air_speed_cool_k))

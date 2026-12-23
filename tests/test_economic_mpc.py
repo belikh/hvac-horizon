@@ -500,3 +500,42 @@ class TestEconomicMpcBehaviour:
         p_portable = solve_economic_mpc(MpcRequest(actuators=(portable,), **common))
         # Single-hose exhaust draws hot 38 C outdoor air in, so room stays warmer than split AC.
         assert p_portable.steps[-1].t_air_c > p_split.steps[-1].t_air_c
+
+    def test_contaminated_air_blocks_free_cool_and_penalises_exhaust(self):
+        portable = _split_ac(actuator_id="portable", rated_kw=1.0, cool_rate=2.0, heat_rate=None, k_exh=0.45)
+        split = _split_ac(actuator_id="split", rated_kw=1.0, cool_rate=2.0, heat_rate=None, k_exh=0.0)
+        window = Actuator(
+            actuator_id="window",
+            entity_id="cover.window",
+            modes=frozenset({MODE_FREE_COOL}),
+        )
+        free_cool_common = dict(
+            actuators=(portable, window),
+            t_air_c=26.0,
+            t_mass_c=26.0,
+            t_low_c=21.0,
+            t_high_c=24.0,
+            outdoor_c=18.0,
+            prices_per_kwh=[0.30] * 6,
+            step_minutes=[10.0] * 6,
+            comfort_warm_per_k_h=1.0,
+        )
+        clean_plan = solve_economic_mpc(MpcRequest(outdoor_pm25=5.0, **free_cool_common))
+        smoky_plan = solve_economic_mpc(MpcRequest(outdoor_pm25=180.0, **free_cool_common))
+        assert any(s.mode == MODE_FREE_COOL for s in clean_plan.steps)
+        assert not any(s.mode == MODE_FREE_COOL for s in smoky_plan.steps)
+
+        smoke_common = dict(
+            t_air_c=25.6,
+            t_mass_c=25.6,
+            t_low_c=21.0,
+            t_high_c=24.0,
+            outdoor_c=26.0,
+            prices_per_kwh=[0.30] * 6,
+            step_minutes=[10.0] * 6,
+            comfort_warm_per_k_h=1.0,
+            outdoor_pm25=180.0,
+        )
+        smoke_portable = solve_economic_mpc(MpcRequest(actuators=(portable,), **smoke_common))
+        smoke_split = solve_economic_mpc(MpcRequest(actuators=(split,), **smoke_common))
+        assert smoke_portable.total_cost > smoke_split.total_cost
