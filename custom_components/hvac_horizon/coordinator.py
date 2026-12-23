@@ -485,7 +485,8 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
         result["ventilation_rate"] = round(ventilation_rate_from_co2(_float(self._optional(CONF_CO2))), 3)
         self._plan_control(now, result)
         # The plan aims at the effective cool threshold that _plan_control just set, so it matches the decision.
-        if self._fit is not None and outdoor_now is not None and rooms_econ:
+        mpc_fit = self._active_fit()
+        if mpc_fit is not None and outdoor_now is not None and rooms_econ:
             slots = self._price_forecast(now)
             if slots:
                 step_prices: list[float] = []
@@ -494,16 +495,17 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
                     found = price_at(slots, step * MPC_STEP_MIN)
                     last = last if found is None else found
                     step_prices.append(last)
+                cool_kw = self._cool_power_kw(now)
                 result["mpc_plan"] = [
                     bool(a)
                     for a in mpc_plan(
-                        self._fit.k,
-                        self._fit.c,
-                        self._fit.g,
+                        mpc_fit.k,
+                        mpc_fit.c,
+                        mpc_fit.g,
                         statistics.median(rooms_econ),
                         self._cool_above_c,
                         outdoor_now,
-                        running_power_kw(self._entries, now) or 0.0,
+                        cool_kw,
                         step_prices,
                         step_min=MPC_STEP_MIN,
                         outdoor_series=series,
@@ -512,14 +514,14 @@ class HorizonCoordinator(_Settings, StoreMixin, UserMixin, LearningMixin, Foreca
                 if self.settings.get(CONF_MPC_HEAT_PLAN, False):
                     # The heat side reuses the cooling coefficient c with the AC's running power. With no running reading
                     # in the last two hours, the mean running power of the kept history stands in for it.
-                    heat_kw = running_power_kw(self._entries, now) or running_power_kw(self._entries, now, window_s=KEEP_DAYS * 86400.0)
+                    heat_kw = cool_kw or running_power_kw(self._entries, now, window_s=KEEP_DAYS * 86400.0)
                     if heat_kw:
                         result["mpc_heat_steps"] = [
                             bool(a)
                             for a in mpc_heat_plan(
-                                self._fit.k,
-                                self._fit.c,
-                                self._fit.g,
+                                mpc_fit.k,
+                                mpc_fit.c,
+                                mpc_fit.g,
                                 statistics.median(rooms_econ),
                                 self._heat_target_c,
                                 outdoor_now,

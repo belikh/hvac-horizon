@@ -115,6 +115,8 @@ For two ACs that always run together, set `climate_2` and `power_2` in **Devices
 
 For devices that HVAC Horizon should choose between, open **Room devices**. Give the new device a name, its kind (`cool` or `heat`), the climate entity or heater switch that drives it and its rated power, then select **Submit**. Turn on **Add another device after this one** to stay on the form. To remove devices, tick them under **Remove these devices**. See [Room devices](../reference/settings.md#room-devices-fleet) for each field.
 
+For one AC and one heater plug, use `climate` and `heater_switch` instead of **Room devices**. Any entry in `fleet` with an `entity_id` replaces the single-AC control path, so include the AC in `fleet` as a `cool` device if you use `fleet` with entities.
+
 `dispatch_mode` sets the choice. `fast` runs the device with the largest effect first. `economy` runs the device with the lowest cost per kelvin first. A device with no power sensor counts its `rated_w` while it runs.
 
 ## Errors on the form

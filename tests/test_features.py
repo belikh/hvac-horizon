@@ -778,7 +778,8 @@ class MpcPlanTests(unittest.TestCase):
         self.assertTrue(mpc_plan(room_c=28.0, prices=[0.01] * 16, **self.ARGS)[0])
 
     def test_expensive_prices_with_slightly_warm_room_stay_off(self):
-        plan = mpc_plan(room_c=24.2, prices=[50.0] * 16, **self.ARGS)
+        # Continuous forward DP tracks sub-0.05 K per-step drift over 4 h, so a very high price keeps it off.
+        plan = mpc_plan(room_c=24.2, prices=[500.0] * 16, **self.ARGS)
         self.assertFalse(any(plan))
 
     def test_nonpositive_step_raises(self):

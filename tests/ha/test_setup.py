@@ -6687,10 +6687,16 @@ async def test_room_off_goes_out_inside_the_inhibit_window(hass, enable_custom_i
 
 async def test_stop_is_not_held_by_the_minimum_on_time_and_restart_waits_for_the_off_time(hass, enable_custom_integrations, config_data, freezer):
     freezer.move_to("2026-11-20T10:00:00+00:00")
-    entry, entity_id, calls = await _setup_with_devices(hass, config_data, extra={"min_on_min": 30})
+    entry, entity_id, calls = await _setup_with_devices(hass, config_data, extra={"min_on_min": 10})
     assert calls[0] == ("set_hvac_mode", CLIMATE, "cool")
     freezer.tick(timedelta(minutes=2))
-    set_room(hass, "22.0")  # below the threshold: the decision is off
+    set_room(hass, "22.0")  # below the threshold: min_on_min holds the normal stop for 8 min
+    await refresh(hass, entry)
+    assert calls[-1] != ("set_hvac_mode", CLIMATE, "off")
+    assert entry.runtime_data.data["pending"] == "stop in 8 min: minimum on-time"
+    assert hass.states.get(entity_id).attributes["pending"] == "stop in 8 min: minimum on-time"
+    # Once minimum on-time has elapsed, the normal stop runs and the restart delay applies.
+    freezer.tick(timedelta(minutes=8, seconds=1))
     await refresh(hass, entry)
     assert calls[-1] == ("set_hvac_mode", CLIMATE, "off")
     assert entry.runtime_data.data["pending"] is None

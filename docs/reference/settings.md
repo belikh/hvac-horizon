@@ -150,6 +150,13 @@ Controller gains, output limits and timing. The defaults suit most rooms.
 
 `fleet` is a list of the heaters and coolers in the room. When it is set, HVAC Horizon picks which devices to run for the room's gap to the target. `dispatch_mode` sets the order: `fast` runs the device that delivers the most first, `economy` runs the device with the lowest cost per kelvin first. The `dispatch` sensor shows the choice. See [Sensors](sensors.md).
 
+For a room with one AC and one heater plug, leave `fleet` empty and configure `climate` with `heater_switch`. Use `fleet` when HVAC Horizon must choose between multiple coolers or multiple heaters in the same room.
+
+> [!WARNING]
+> **Single-AC control stops when a fleet entry has an entity**
+>
+> If any device in `fleet` sets `entity_id`, HVAC Horizon skips the single-AC control path and drives only the entities listed in `fleet`. A heat-only `fleet` never commands the primary AC, leaving it in its last state (for example `fan_only`), and `ac_setpoint_sent_c` stays empty. The fleet path also disables `dry`, `dry_for_humidity`, `coil_dry`, `fan_only`, `peer_setpoint_mode` and `second_ac`. To avoid this, remove the heater from `fleet` and use `heater_switch`, or add the primary AC to `fleet` as a `cool` device.
+
 The **Room devices** step adds one device per submit. Each device is stored with these keys.
 
 | Key | Required | Default | Meaning |

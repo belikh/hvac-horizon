@@ -100,10 +100,11 @@ class SeriesTests(unittest.TestCase):
         series = build_series(hourly([28.0, 24.0]), START, None)
         self.assertAlmostEqual(series(-5), 28.0)
 
-    def test_temperature_now_interpolates_and_rejects_times_outside_the_span(self):
+    def test_temperature_now_interpolates_and_clamps_next_hour_forecast(self):
         points = hourly([28.0, 24.0])
         self.assertAlmostEqual(temperature_now(points, START + 1800), 26.0)
-        self.assertIsNone(temperature_now(points, START - 1))
+        self.assertAlmostEqual(temperature_now(points, START - 1), 28.0)
+        self.assertIsNone(temperature_now(points, START - 3601))
         self.assertIsNone(temperature_now(points, START + 7200))
 
     def test_condition_now_takes_the_entry_at_or_before_now(self):

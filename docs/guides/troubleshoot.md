@@ -151,6 +151,21 @@ A timer separate from the control tick checks every minute when the last tick fi
 
 A trip means every tick raised an error for 16 minutes, or one tick never returned. Download the diagnostics and the log and open an issue.
 
+## The AC stays in fan mode or stops responding
+
+Check these signs when the room is above its cool threshold and the AC does not switch to `cool`:
+
+- Daily briefing reports `cool: above comfort target`.
+- **AC setpoint sent** (`ac_setpoint_sent_c`) and **AC sensor offset** (`ac_sensor_offset_k`) are unknown.
+- **Active room devices** (`dispatch`) lists a heater and has `"cool": []`.
+
+This happens when a device in `fleet` has an `entity_id` and the primary AC is not in `fleet`. HVAC Horizon switches to the fleet path and drives only the entities listed in `fleet`, so the AC keeps its previous state (for example `fan_only` with `fan_when_idle` enabled).
+
+Fix it in one of two ways:
+
+1. For one AC and one heater plug, open **Configure > Room devices**, tick the heater under **Remove these devices**, and save. Configure the heater as `heater_switch` instead.
+2. For multiple coolers or heaters, add the primary AC to **Room devices** as a `cool` device with its climate entity.
+
 **See also**
 
 - [Read the forecast](read-the-forecast.md): the forecast status and the room model.
