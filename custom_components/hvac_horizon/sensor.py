@@ -25,7 +25,7 @@ PARALLEL_UPDATES = 0
 # Every status sensor, in the order they are created. The names are in translations/en.json under entity.sensor.
 # The values that are on or off are binary sensors: see BINARY_KEYS in binary_sensor.py.
 STATUS_KEYS: tuple[str, ...] = (
-    "day_type", "night_plan", "precool_status", "daily_briefing", "window_advice", "ventilation", "ventilation_rate", "humidity",
+    "day_type", "night_plan", "precool_status", "daily_briefing", "window_advice", "ventilation", "ventilation_rate", "air_decay", "humidity",
     "compliance_pct", "fan_speed", "price_used_per_kwh", "occupancy", "solar_gain_kw", "band_action", "target_c", "preset",
     "samples_heat", "samples_dry", "heater_feedback", "valve_opening_pct", "cover_action", "second_ac",
     "learning_suggestion", "sensors_stalled", "commands_unconfirmed", "free_cooling", "forecast_mode", "forecast_target",
@@ -47,7 +47,7 @@ PRIMARY_KEYS = frozenset(
 # Diagnostic sensors that stay enabled: a user reads or acts on them.
 DIAGNOSTIC_ENABLED_KEYS = frozenset(
     {
-        "sensors_stalled", "commands_unconfirmed", "watchdog_trips", "heating_failure", "ac_failure", "window_advice", "mould_risk", "dispatch", "precool_status", "mpc_status",
+        "sensors_stalled", "commands_unconfirmed", "watchdog_trips", "heating_failure", "ac_failure", "window_advice", "mould_risk", "dispatch", "precool_status", "mpc_status", "air_decay",
         "samples", "day_type", "night_plan", "daily_briefing", "ventilation", "humidity", "drying_needed",
         "compliance_pct", "heatwave", "occupancy", "heating_allowed", "vacation", "heat_source", "whole_house_fan",
         "learning_suggestion", "external_change", "pending", "outdoor_forecast_used", "outdoor_source", "ac_setpoint_sent_c", "ac_sensor_offset_k",
@@ -59,7 +59,7 @@ DIAGNOSTIC_DISABLED_KEYS = frozenset(
         "heater_pwm_on", "heater_pid_output", "heater_output_pct", "tpi_output_pct", "safety_output_pct", "heater_feedback",
         "mpc_plan", "mpc_heat_steps", "shed", "restored", "room_fit", "backtest_runs", "rooms_max_age_s", "samples_heat",
         "samples_dry", "forecast_days", "outdoor_forecast_next_c", "solar_factor", "outdoor_bias_now_k", "outdoor_bias_pairs", "trv_offset_k", "valve_opening_pct", "solar_scale", "solar_gain_kw",
-        "ventilation_rate", "air_decay", "fan_speed", "band_action", "house_cooling", "heat_up_min", "boiler_demand", "second_ac",
+        "ventilation_rate", "fan_speed", "band_action", "house_cooling", "heat_up_min", "boiler_demand", "second_ac",
         "economizer", "free_cooling", "fit_corrections", "fit_window_days", "kept_models", "heat_model", "dry_model", "forecast_target", "motion_preset", "price_used_per_kwh", "cover_action", "preheat",
     }
 )

@@ -2,6 +2,12 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.8 (2026-12-23)
+
+- **Register `air_decay` sensor enabled by default.** Added `"air_decay"` to `STATUS_KEYS` and
+  `DIAGNOSTIC_ENABLED_KEYS` in `sensor.py` so the PM2.5 & CO2 decay-rate entity is created and enabled
+  automatically for dashboards.
+
 ## 0.12.7 (2026-12-23)
 
 - **Automatic PM2.5 and CO2 decay-rate learning (`air_decay`).** Added `room_model/air_decay.py` and recorded
