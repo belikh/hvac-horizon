@@ -210,8 +210,8 @@ class LearningMixin:
                 dt_utc.hour + dt_utc.minute / 60.0,
                 dt_utc.timetuple().tm_yday,
             )
-            w_in = humidity_ratio_g_per_kg(a.room_c, a.room_rh_pct) if a.room_rh_pct is not None else None
-            w_out = humidity_ratio_g_per_kg(a.outdoor_c, a.outdoor_rh_pct) if a.outdoor_rh_pct is not None else None
+            w_in = humidity_ratio_g_per_kg(a.room_c, a.room_humidity_pct) if a.room_humidity_pct is not None else None
+            w_out = humidity_ratio_g_per_kg(a.outdoor_c, a.humidity_pct) if a.humidity_pct is not None else None
             p_kw = max(0.0, (a.power_w or 0.0) / 1000.0)
             obs.append(
                 Observation(

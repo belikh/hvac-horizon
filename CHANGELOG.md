@@ -2,6 +2,12 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.1 (2026-12-23)
+
+- **Fix `Entry` humidity field names in `_refit_state_space`.** Changed `a.room_rh_pct` / `a.outdoor_rh_pct` to
+  the actual `Entry` fields `a.room_humidity_pct` and `a.humidity_pct`, fixing setup failure when loading stored
+  entries with 72 or more readings.
+
 ## 0.12.0 (2026-12-23)
 
 - **Fleet & primary AC safety fixes.** A heat-only `fleet` no longer orphans the primary AC in `fan_only`;
