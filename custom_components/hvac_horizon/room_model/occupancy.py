@@ -35,10 +35,14 @@ def _away_bin(duration_min: float) -> int:
     return NUM_AWAY_BINS - 1
 
 
-def _local_weekday_hour_minute(ts_epoch_s: float, tz_offset_min: int) -> tuple[int, int, int]:
-    """Return ``(weekday, hour, minute)`` in fixed-offset local time (0 = Monday)."""
-    tz = datetime.timezone(datetime.timedelta(minutes=tz_offset_min))
-    dt = datetime.datetime.fromtimestamp(ts_epoch_s, tz=tz)
+def _local_weekday_hour_minute(
+    ts_epoch_s: float,
+    tz_offset_min: int = 0,
+    tz: datetime.tzinfo | None = None,
+) -> tuple[int, int, int]:
+    """Return ``(weekday, hour, minute)`` in ``tz`` (or fixed ``tz_offset_min`` when unset)."""
+    zone = tz if tz is not None else datetime.timezone(datetime.timedelta(minutes=tz_offset_min))
+    dt = datetime.datetime.fromtimestamp(ts_epoch_s, tz=zone)
     return dt.weekday(), dt.hour, dt.minute
 
 
@@ -168,38 +172,43 @@ class OccupancyHazardModel:
         observations: list[OccupancyObservation],
         tz_offset_min: int = 0,
         max_gap_min: float = 120.0,
+        tz: datetime.tzinfo | None = None,
     ) -> int:
         """Ingest a chronological sequence of occupancy observations.
 
-        Gaps longer than ``max_gap_min`` reset transition continuity rather than
-        fabricating arrivals or departures across missing telemetry.
+        Gaps longer than ``max_gap_min`` skip the missing interval without fabricating
+        arrivals or departures or resetting an unknown away-duration into the ``<15 min`` bin.
         """
         if len(observations) < 2:
             return 0
         ordered = sorted(observations, key=lambda o: o.ts_epoch_s)
         added = 0
-        away_min = 0.0 if ordered[0].occupied else 0.0
+        away_min: float | None = 0.0 if ordered[0].occupied else None
         for prev, curr in zip(ordered, ordered[1:]):
             dt_min = (curr.ts_epoch_s - prev.ts_epoch_s) / 60.0
             if dt_min <= 0.0:
                 continue
             if dt_min > max_gap_min:
-                away_min = 0.0
+                away_min = 0.0 if curr.occupied else None
                 continue
-            wd, hr, _ = _local_weekday_hour_minute(prev.ts_epoch_s, tz_offset_min)
+            if not prev.occupied and away_min is None:
+                if curr.occupied:
+                    away_min = 0.0
+                continue
+            wd, hr, _ = _local_weekday_hour_minute(prev.ts_epoch_s, tz_offset_min, tz=tz)
             self.observe_transition(
                 weekday=wd,
                 hour=hr,
                 prev_occupied=prev.occupied,
                 curr_occupied=curr.occupied,
-                away_duration_min=away_min,
+                away_duration_min=away_min or 0.0,
                 dt_min=dt_min,
             )
             added += 1
             if curr.occupied:
                 away_min = 0.0
             else:
-                away_min = (away_min + dt_min) if not prev.occupied else dt_min
+                away_min = ((away_min or 0.0) + dt_min) if not prev.occupied else dt_min
         return added
 
     def _pooled_arrival_rate(self, is_weekend: bool, hour: int, away_b: int) -> float:

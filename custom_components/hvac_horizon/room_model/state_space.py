@@ -306,7 +306,7 @@ class StepInput:
     def is_exhaust_active(self) -> bool:
         if self.exh_active is not None:
             return self.exh_active
-        return self.power_cool_kw > 0.0
+        return False
 
 
 @dataclass(frozen=True)
@@ -839,16 +839,17 @@ def _integral_thermal_window(
         d_out_0 = o0.t_out_c - o0.t_air_c
         d_out_1 = o0.t_out_c - o1.t_air_c
         d_out_avg = 0.5 * (d_out_0 + d_out_1)
-        exh_on = o0.exh_active if o0.exh_active is not None else (o0.power_cool_kw > 0.0)
+        exh_on = bool(o0.exh_active) if o0.exh_active is not None else False
         exh = 1.0 if exh_on else 0.0
+        f_air = 1.0 - (mass_params.solar_mass_split if mass_params is not None else 0.0)
         phi[0] += dt * d_out_avg
         phi[1] += dt * exh * d_out_avg
         phi[2] += -dt * o0.power_cool_kw
         phi[3] += dt * o0.power_heat_kw
         phi[4] += dt
-        phi[5] += dt * (o0.i_east_w_m2 * 0.001)
-        phi[6] += dt * (o0.i_north_w_m2 * 0.001)
-        phi[7] += dt * (o0.i_west_w_m2 * 0.001)
+        phi[5] += dt * f_air * (o0.i_east_w_m2 * 0.001)
+        phi[6] += dt * f_air * (o0.i_north_w_m2 * 0.001)
+        phi[7] += dt * f_air * (o0.i_west_w_m2 * 0.001)
         phi[8] += dt * max(0.0, o0.co2_excess_ppm * 0.001)
         if mass_params is not None:
             t_m_next = propagate_step(

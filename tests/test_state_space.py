@@ -120,6 +120,7 @@ def _simulate_dataset(
                 i_north_w_m2=i_north,
                 i_west_w_m2=i_west,
                 co2_excess_ppm=co2_excess,
+                exh_active=with_portable_ac and p_cool > 0.0,
                 window_open=window_open,
             )
         )

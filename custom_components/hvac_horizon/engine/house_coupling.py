@@ -284,20 +284,28 @@ def allocate_house_power(
             reason = "base_load_exceeds_budget" if base_saturated else "shed_budget_binding"
             allocated[r.entry_id] = (False, 0.0, reason)
 
-    # Ensure shadow price reflects the marginal value of shed demand when binding.
+    # For discrete allocation, keep each allocated room's shadow price at or below its own marginal value
+    # so a skipped larger unit never tricks a smaller allocated room into self-shedding.
+    allocated_values = [values[r.entry_id] for r in deferrable if allocated[r.entry_id][0]]
     if shed_deferrable_values:
-        dual_price = max(dual_price, max(shed_deferrable_values))
+        # Marginal clearing price is the highest shed value that does not exceed the lowest allocated value
+        # when discrete packing skipped a larger high-value unit.
+        cap = min(allocated_values) if allocated_values else None
+        raw_shadow = max(shed_deferrable_values)
+        dual_price = max(dual_price, min(raw_shadow, cap) if cap is not None else raw_shadow)
     elif dual_price < 0.0:
         dual_price = 0.0
 
-    # Round only for avoiding tiny floating-point noise if exact match failed?
-    # Keep raw float accuracy so total_power_kw <= budget_kw - base_load_kw + _EPS.
     allocations = tuple(
         RoomAllocation(
             entry_id=r.entry_id,
             allowed=allocated[r.entry_id][0],
             power_kw=allocated[r.entry_id][1],
-            shadow_price_per_kw=dual_price,
+            shadow_price_per_kw=(
+                min(dual_price, values[r.entry_id])
+                if allocated[r.entry_id][0] and r.can_defer
+                else dual_price
+            ),
             peer_heat_gain_k_per_h=gains[r.entry_id],
             reason=allocated[r.entry_id][2],
         )

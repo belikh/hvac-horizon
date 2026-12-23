@@ -227,6 +227,7 @@ def build_actuator_registry(
     settings: Mapping[str, Any],
     primary_modes: Iterable[str] | None = None,
     secondary_modes: Iterable[str] | None = None,
+    default_cool_kw: float = 0.0,
 ) -> tuple[Actuator, ...]:
     """Build a deduplicated tuple of ``Actuator`` objects from integration settings and fleet entries.
 
@@ -239,6 +240,8 @@ def build_actuator_registry(
     min_off = _nonneg_float(settings.get(CONF_MIN_OFF_MIN), 0.0)
     group = _normalise_group(settings.get(CONF_COMPRESSOR_GROUP))
     ac_rated_kw = _nonneg_float(settings.get(CONF_AC_RATED_W), 0.0) / 1000.0
+    if ac_rated_kw <= 0.0 and default_cool_kw > 0.0:
+        ac_rated_kw = default_cool_kw
     heater_rated_kw = _nonneg_float(settings.get(CONF_HEATER_POWER_W), 0.0) / 1000.0
 
     # 1. Primary climate entity.
