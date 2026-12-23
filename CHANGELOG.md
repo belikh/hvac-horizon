@@ -2,6 +2,12 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.2 (2026-12-23)
+
+- **Prevent false manual-off inhibit after restart.** Restoring `commanded` from `.storage` no longer compares a
+  pre-reboot `mode_written_at` against Home Assistant's reset `last_changed` timestamp (`_mode_written_at` starts
+  as `math.inf` until a fresh write happens in the current session, or the restored mode is confirmed running).
+
 ## 0.12.1 (2026-12-23)
 
 - **Fix `Entry` humidity field names in `_refit_state_space`.** Changed `a.room_rh_pct` / `a.outdoor_rh_pct` to

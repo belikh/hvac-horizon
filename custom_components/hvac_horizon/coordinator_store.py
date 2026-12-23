@@ -378,8 +378,10 @@ class StoreMixin:
         self._last_written_setpoint = _stored_number(setpoint)
         mode = stored.get("mode")
         self._last_written_mode = mode if isinstance(mode, str) else None
-        mode_written_at = _stored_number(stored.get("mode_written_at"))
-        self._mode_written_at = mode_written_at if mode_written_at is not None else math.inf
+        # Do not compare a restored pre-reboot write time against Home Assistant's reset last_changed timestamp;
+        # a reboot is not a manual off. A fresh write in this session sets _mode_written_at to now, and confirming
+        # the restored mode running sets _mode_confirmed so a later real manual off still arms the inhibit window.
+        self._mode_written_at = math.inf
         heater_on = stored.get("heater_on")
         self._heater_commanded_on = bool(heater_on) if heater_on is not None else None
         switch = stored.get("heater_switch")
