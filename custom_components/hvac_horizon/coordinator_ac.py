@@ -224,6 +224,13 @@ class AcMixin:
         stalled = self._stall_blocks(result) or self._no_room_data_stop(now)
         inhibit_on = inhibited(now_min, self._inhibit_until_min)
         if inhibit_on and not stalled and not self._user_off:
+            if self._pm25_blocks_outdoor_cooling() and first_ac is not None:
+                if first_ac.state == "off" and "fan_only" in (first_ac.attributes.get("hvac_modes") or ()):
+                    if await self._send("climate", "set_hvac_mode", {"entity_id": climate_id, "hvac_mode": "fan_only"}, blocking=True):
+                        self._last_written_mode = "fan_only"
+                        self._last_sent_min = now_min
+                if self.settings.get(CONF_AUTO_FAN, False):
+                    await self._write_fan_mode(climate_id, first_ac, 0.0, force_high=True)
             result["action"] = "inhibited after a manual change"
             return
         # Keep-alive: resend the last setpoint only in active cool/heat modes when no write ran for KEEP_ALIVE_MIN.

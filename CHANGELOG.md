@@ -2,6 +2,13 @@
 
 Versions follow `custom_components/hvac_horizon/manifest.json`. Dates are the tag dates.
 
+## 0.12.10 (2026-12-23)
+
+- **Ignore setpoint mismatch in `dry` / `fan_only` and allow PM2.5 extraction during inhibit.**
+  `_external_change()` now returns `False` while the AC is in `dry` or `fan_only` (neither mode uses a
+  temperature target), preventing spurious 30-minute inhibits after leaving `dry` mode. Smoke extraction
+  (`PM2.5 >= 25 µg/m³`) also starts `fan_only` / forces `fan_mode: high` even during a setpoint inhibit.
+
 ## 0.12.9 (2026-12-23)
 
 - **Fix `co2_excess_series` call signature in `_refit_state_space`.** Pass `dt_h_values` as a list instead of

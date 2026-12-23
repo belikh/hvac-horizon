@@ -187,7 +187,13 @@ class InputsMixin:
             return None
 
     def _external_change(self) -> bool:
-        """True when the climate setpoint differs from the last one this integration wrote (someone changed it by hand)."""
+        """True when the climate setpoint differs from the last one this integration wrote (someone changed it by hand).
+
+        Dry and fan_only modes do not use a temperature target, so their internal setpoint is ignored.
+        """
+        climate = self.hass.states.get(self._ac_id)
+        if climate is not None and climate.state in ("dry", "fan_only"):
+            return False
         current = self._device_setpoint()
         if current is None or self._last_written_setpoint is None:
             return False
